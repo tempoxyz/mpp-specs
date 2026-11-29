@@ -142,6 +142,12 @@ class TestCheck:
             "take req-core-006 or later")
         ]
 
+    def test_same_rule_moves_to_another_draft(self):
+        base = {"req-core-001": Entry("active", A)}
+        drafts = {"req-test-charge-001": A}
+        ledger, _ = update(base, drafts)
+        assert check(base, ledger, drafts) == []
+
     def test_new_id_in_other_draft(self):
         base = {"req-core-005": Entry("active", A)}
         ledger = {**base, "req-test-charge-001": Entry("active", B)}
@@ -162,6 +168,12 @@ class TestStatements:
             "req-test-charge-002": digest("Clients MUST check: The amount The recipient"),
             "req-test-charge-003": digest("Clients SHOULD retry."),
         }
+
+    def test_reference_target_changes_hash(self, tmp_path):
+        one = write_spec(tmp_path, "# A {#a}\n\n# B {#b}\n\nServers MUST follow {{a}}.\n{: #req-test-charge-001}\n")
+        before = read_draft(one)
+        one.write_text(one.read_text().replace("{{a}}", "{{b}}"))
+        assert read_draft(one) != before
 
     def test_rewrap_keeps_hash(self, tmp_path):
         spec = write_spec(tmp_path, "Servers MUST verify\nthe credential.\n{: #req-test-charge-001}\n")
@@ -190,3 +202,13 @@ class TestMain:
         statuses = [line.split()[1] for line in ledger.read_text().splitlines() if not line.startswith("#")]
         assert statuses == ["retired", "active"]
         assert main(["--ledger", str(ledger), "--base", str(base), str(spec)]) == 1
+
+    def test_named_drafts_leave_other_ids_alone(self, tmp_path):
+        spec = write_spec(tmp_path, "Servers MUST verify it.\n{: #req-test-charge-001}\n")
+        ledger = tmp_path / "requirements.lock"
+        ledger.write_text(format_ledger({"req-core-001": Entry("active", A)}))
+        assert main(["--ledger", str(ledger), "--update", str(spec)]) == 0
+        entries, _ = parse_ledger(ledger.read_text())
+        assert entries["req-core-001"] == Entry("active", A)
+        assert entries["req-test-charge-001"].status == "active"
+        assert main(["--ledger", str(ledger), "--base", str(ledger), str(spec)]) == 0

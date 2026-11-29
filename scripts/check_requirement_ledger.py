@@ -118,12 +118,31 @@ def statements(root: ET.Element) -> dict[str, str]:
             anchor = el.get("anchor") or ""
             if not REQ_ID.match(anchor):
                 continue
-            text = collapse("".join(el.itertext()))
+            text = collapse(statement_text(el))
             following = children[index + 1] if index + 1 < len(children) else None
             if text.endswith(":") and following is not None and is_list(following):
-                text += " " + collapse("".join(following.itertext()))
+                text += " " + collapse(statement_text(following))
             found[anchor] = text
     return found
+
+
+# Elements whose meaning is in an attribute rather than their text: a cross-reference such as
+# {{credential-header}} renders as an empty <xref target="credential-header"/>.
+REFERENCES = {"xref": "target", "eref": "target", "relref": "target", "iref": "item"}
+
+
+def statement_text(el: ET.Element) -> str:
+    """An element's text, with each reference's target written where it stands."""
+    parts: list[str] = []
+    if isinstance(el.tag, str) and el.tag in REFERENCES:
+        parts.append(f"[{el.tag}:{el.get(REFERENCES[el.tag], '')}]")
+    if isinstance(el.tag, str) and el.text:
+        parts.append(el.text)
+    for child in el:
+        parts.append(statement_text(child))
+        if child.tail:
+            parts.append(child.tail)
+    return "".join(parts)
 
 
 def is_list(el: ET.Element) -> bool:
@@ -222,7 +241,11 @@ def check(base: dict[str, Entry], ledger: dict[str, Entry], drafts: dict[str, st
         value = drafts[req_id]
         if req_id in base and base[req_id].digest == value:
             continue
+        draft = sort_key(req_id)[0]
         for other in sorted(base, key=sort_key):
+            if sort_key(other)[0] != draft:
+                # Another draft may state the same rule under its own ID.
+                continue
             if other != req_id and base[other].digest == value and drafts.get(other) != value:
                 errors.append(
                     f"{req_id} now tags the statement {other} tagged on the base branch: "
@@ -264,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = [p.resolve() for p in args.paths] or sorted(SPECS_DIR.rglob("*.md"))
     drafts, errors = read_drafts(paths)
+    # With drafts named, only their IDs are checked or updated; the rest of the ledger stays.
+    scope = {short_name(path) for path in paths} if args.paths else None
     ledger: dict[str, Entry] = {}
     if args.ledger.exists():
         ledger, ledger_errors = parse_ledger(args.ledger.read_text(encoding="utf-8"), relative(args.ledger))
@@ -276,9 +301,13 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(f"error: {e}" for e in errors))
         return 1
 
+    outside = {} if scope is None else {i: e for i, e in ledger.items() if sort_key(i)[0] not in scope}
+    ledger = {i: e for i, e in ledger.items() if i not in outside}
+    base = {i: e for i, e in base.items() if scope is None or sort_key(i)[0] in scope}
+
     if args.update:
         ledger, errors = update(ledger, drafts)
-        args.ledger.write_text(format_ledger(ledger), encoding="utf-8")
+        args.ledger.write_text(format_ledger({**outside, **ledger}), encoding="utf-8")
         active = sum(entry.status == "active" for entry in ledger.values())
         print(f"Wrote {relative(args.ledger)}: {active} active, {len(ledger) - active} retired")
         if errors:
