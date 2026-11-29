@@ -246,7 +246,14 @@ def check(base: dict[str, Entry], ledger: dict[str, Entry], drafts: dict[str, st
             if sort_key(other)[0] != draft:
                 # Another draft may state the same rule under its own ID.
                 continue
-            if other != req_id and base[other].digest == value and drafts.get(other) != value:
+            # Only active IDs can be renumbered: a retired rule's text may come back under a
+            # new number, since its own ID can't be used again.
+            if (
+                other != req_id
+                and base[other].status == "active"
+                and base[other].digest == value
+                and drafts.get(other) != value
+            ):
                 errors.append(
                     f"{req_id} now tags the statement {other} tagged on the base branch: "
                     f"keep {other} on it instead of renumbering"
@@ -260,10 +267,11 @@ def check(base: dict[str, Entry], ledger: dict[str, Entry], drafts: dict[str, st
         issued[draft] = max(issued.get(draft, 0), number)
     for req_id in sorted(set(ledger) - set(base), key=sort_key):
         draft, number = sort_key(req_id)
-        if number <= issued.get(draft, 0):
+        top = issued.get(draft, 0)
+        if number <= top:
             errors.append(
-                f"{req_id} is new, but req-{draft} already issued up to {issued[draft]:03d} on the base "
-                f"branch: take req-{draft}-{issued[draft] + 1:03d} or later"
+                f"{req_id} is new, but req-{draft} already issued up to {top:03d} on the base "
+                f"branch: take req-{draft}-{top + 1:03d} or later"
             )
     return errors
 

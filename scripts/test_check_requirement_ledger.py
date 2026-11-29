@@ -142,6 +142,19 @@ class TestCheck:
             "take req-core-006 or later")
         ]
 
+    def test_retired_rule_returns_under_new_id(self):
+        base = {"req-core-001": Entry("active", A), "req-core-002": Entry("retired", B)}
+        drafts = {"req-core-001": A, "req-core-003": B}
+        ledger, _ = update(base, drafts)
+        assert check(base, ledger, drafts) == []
+
+    def test_new_draft_numbered_from_zero(self):
+        ledger = {"req-test-charge-000": Entry("active", A)}
+        assert check({}, ledger, {"req-test-charge-000": A}) == [
+            ("req-test-charge-000 is new, but req-test-charge already issued up to 000 on the base "
+            "branch: take req-test-charge-001 or later")
+        ]
+
     def test_same_rule_moves_to_another_draft(self):
         base = {"req-core-001": Entry("active", A)}
         drafts = {"req-test-charge-001": A}
