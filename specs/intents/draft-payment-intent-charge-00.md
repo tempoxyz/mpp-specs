@@ -113,6 +113,7 @@ resource is provided (payment succeeded) or access is denied (payment
 failed). This aligns with the unpaid-request side-effect boundary
 already required by {{I-D.httpauth-payment}} under "Idempotency and
 Side Effects".
+{: #req-intent-charge-001}
 
 Partial access includes, but is not limited to:
 
@@ -127,6 +128,7 @@ If verification fails after any such effect has already occurred, the
 server MUST treat this as an implementation defect to be corrected,
 not as a conforming outcome; there is no MAY-level exception for
 "already-started" delivery.
+{: #req-intent-charge-002}
 
 # Request Schema
 
@@ -135,6 +137,7 @@ shared fields defined by this specification and optional method-specific
 extensions in the `methodDetails` field. The `request` JSON MUST be
 serialized using JSON Canonicalization Scheme (JCS) and base64url-encoded
 without padding per {{I-D.httpauth-payment}}.
+{: #req-intent-charge-003}
 
 ## Shared Fields
 
@@ -143,6 +146,7 @@ shared fields, enabling clients to parse and display payment requests
 consistently across methods. Payment methods MAY elevate OPTIONAL fields
 to REQUIRED in their method specification (e.g., `recipient` and
 `expires` are REQUIRED for blockchain methods).
+{: #req-intent-charge-004}
 
 ### Required Fields
 
@@ -163,6 +167,7 @@ to REQUIRED in their method specification (e.g., `recipient` and
 Challenge expiry is conveyed by the `expires` auth-param in
 `WWW-Authenticate` per {{I-D.httpauth-payment}}, using {{RFC3339}}
 format. Request objects MUST NOT duplicate the expiry value.
+{: #req-intent-charge-005}
 
 ## Currency Formats {#currency-formats}
 
@@ -177,6 +182,7 @@ payment networks:
 
 Payment method specifications MUST document which currency formats they
 support and how to interpret amounts for each format.
+{: #req-intent-charge-006}
 
 ## Method Extensions
 
@@ -185,6 +191,7 @@ These fields are method-specific and MUST be documented in the payment
 method specification. Clients that do not recognize a payment method
 SHOULD ignore `methodDetails` but MUST still be able to display the
 shared fields to users.
+{: #req-intent-charge-007}
 
 ## Examples
 
@@ -241,6 +248,7 @@ containing `challenge`, `payload`, and an optional `source` field
 identifying the payer. The `payload` for a "charge" intent MUST contain
 proof that payment has been made or authorized. The proof type is
 method-specific:
+{: #req-intent-charge-008}
 
 | Proof Type | Description | Example Methods |
 |------------|-------------|-----------------|
@@ -253,12 +261,14 @@ method-specific:
 
 Each credential MUST be usable only once per challenge. Servers MUST
 reject replayed credentials.
+{: #req-intent-charge-009}
 
 # Verification
 
 ## Server Responsibilities
 
 Servers verifying a "charge" credential MUST:
+{: #req-intent-charge-010}
 
 1. Verify the `id` matches an outstanding challenge
 2. Verify the challenge has not expired
@@ -284,6 +294,7 @@ Settlement semantics differ by method:
 Clients MUST verify the requested amount is appropriate for the resource
 before authorizing payment. Malicious servers could request excessive
 amounts.
+{: #req-intent-charge-011}
 
 ## Recipient Verification
 
@@ -292,11 +303,13 @@ payment methods expose an explicit recipient (e.g., processor-based
 methods like Stripe route payments internally). For methods that do
 expose a recipient (e.g., blockchain addresses), clients SHOULD warn
 users about unknown recipients.
+{: #req-intent-charge-012}
 
 ## Replay Protection
 
 Servers MUST implement replay protection. Each challenge `id` MUST be
 single-use. Servers MUST NOT accept the same credential twice.
+{: #req-intent-charge-013}
 
 ## Finality
 
@@ -308,18 +321,21 @@ The finality of a "charge" payment depends on the payment method:
 
 Servers SHOULD understand the finality guarantees of their accepted
 payment methods and adjust resource access accordingly.
+{: #req-intent-charge-014}
 
 ## Transport Security
 
 All Payment authentication flows MUST use TLS 1.2 or later per
 {{I-D.httpauth-payment}}. Payment credentials contain sensitive
 authorization data that could result in financial loss if intercepted.
+{: #req-intent-charge-015}
 
 ## Currency Verification
 
 Clients MUST verify the `currency` field matches their expectation
 before authorizing payment. Malicious servers could request payment
 in a different currency or token than expected.
+{: #req-intent-charge-016}
 
 # IANA Considerations
 
