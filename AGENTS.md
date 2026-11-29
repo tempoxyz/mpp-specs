@@ -11,6 +11,7 @@ make test           # pytest over scripts/ (scripts/test_*.py)
 make check          # build every draft to XML/HTML/TXT/PDF in artifacts/, then rfclint the XML
 make build          # build only (scripts/gen.sh in Docker)
 make site           # build, generate the index and problem pages, serve them locally
+make codeowners     # regenerate .github/CODEOWNERS from who submitted each spec; needs full git history
 ```
 
 CI (`pr-check.yml`) runs the same steps inside the Docker image. Run one script test with `docker run --rm -v "$(pwd)":/data -w /data/scripts ietf-spec-tools pytest -v test_lint_frontmatter.py`. Everything runs in Docker; without it, `bundle install` and `pip install -r requirements.txt` and then `./scripts/gen.sh` (or `make build-local`) build locally. No test needs a localnet or secrets.
@@ -31,7 +32,7 @@ CI (`pr-check.yml`) runs the same steps inside the Docker image. Run one script 
 
 ## Conventions
 
-- A modified draft bumps its revision: rename the file (`-00` → `-01`) and update `docname` and `version` in its frontmatter to match. `scripts/bump_and_rename.sh` does this for the core draft.
+- Edit drafts in place: don't rename a draft or change its `docname` or `version` because its content changed. Only the core draft gets a new revision, and only to submit it to the IETF datatracker (`scripts/bump_and_rename.sh`, see Pull requests and publishing). Breaking changes to a method use `methodDetails.version` (STYLE.md, Versioning).
 - New intents, methods and extensions start from the matching template in `examples/`. A method may define a new intent in its own draft (experimental); extract it to `specs/intents/` once two or more methods implement it. Core protocol changes start with an issue.
 - Frontmatter needs `title`, `abbrev`, `docname`, `version`, `category`, `ipr` (`noModificationTrust200902`), `submissiontype`, `consensus` and `author` (`name`, `ins`, `email`, `org` in that order); `lint_frontmatter.py` enforces it.
 - Avoid new hardcoded external section references such as `Section X.Y of {{I-D...}}`; allowed ones are listed in `scripts/allowed_external_section_refs.txt`.
