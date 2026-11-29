@@ -82,6 +82,21 @@ jobs:
         run: |
           docker run --rm -e GITHUB_ACTIONS -v "$(pwd)":/data ietf-spec-tools:latest python3 /data/scripts/lint_requirements.py
 
+      # Blocking: a requirement ID, once issued, never changes meaning. The base branch's
+      # ledger is what a pull request may only add to.
+      - name: Check requirement ID ledger
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          base_args=()
+          if git show "origin/${BASE_REF}:specs/requirements.lock" > "$RUNNER_TEMP/base-requirements.lock" 2>/dev/null; then
+            base_args=(--base /base/base-requirements.lock)
+          else
+            echo "No ledger on ${BASE_REF}; checking against an empty one"
+          fi
+          docker run --rm -v "$(pwd)":/data -v "$RUNNER_TEMP":/base:ro ietf-spec-tools:latest \
+            python3 /data/scripts/check_requirement_ledger.py "${base_args[@]}"
+
       - name: Test scripts
         run: docker run --rm -v "$(pwd)":/data -w /data/scripts ietf-spec-tools:latest pytest -v
 
