@@ -86,6 +86,15 @@ and gap reports cite.
     list item's text;
   - keywords in table cells beyond a presence marker.
   IDs that go backwards are notes only.
+- `specs/requirements.lock` lists every ID ever issued, active or
+  retired, with a hash of its statement. After adding, removing or
+  editing a tagged rule, run
+  `python3 scripts/check_requirement_ledger.py --update` and commit
+  the ledger. Never delete a line. CI fails when an ID is reused,
+  renumbered or missing from the ledger, or when a statement changed
+  without its new hash. A changed hash shows the reworded rule in
+  review: if its meaning changed, retire the ID and take the next
+  free number instead.
 
 ### 3. Structure
 
