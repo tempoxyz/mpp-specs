@@ -53,6 +53,7 @@ normative:
   RFC9530:
 
 informative:
+  RFC9421:
   W3C-DID:
     title: "Decentralized Identifiers (DIDs) v1.0"
     target: https://www.w3.org/TR/did-core/
@@ -110,6 +111,7 @@ Payment Credential
   authorization data. The default field name is `Authorization`. A
   Payment challenge MAY select `Payment-Authorization` with the
   `header` parameter (see {{credential-header}}).
+  {: #req-core-001}
 
 Payment Method
 : A mechanism for transferring value, identified by a registered
@@ -164,6 +166,7 @@ did not include a specific header field.
 
 The following table defines how servers MUST respond to payment-related
 conditions.
+{: #req-core-002}
 
 | Condition | Status | Response |
 |-----------|--------|----------|
@@ -178,11 +181,12 @@ conditions.
 Servers MUST return 402 with a `WWW-Authenticate: Payment` header when
 payment is required or when a payment credential fails validation
 (see {{usage-of-402}} for details).
+{: #req-core-003}
 
 Error details are provided in the response body using Problem Details
 {{RFC9457}} rather than in the `WWW-Authenticate` header parameters.
 
-## Relationship to 401 Unauthorized
+## Relationship to 401 Unauthorized {#relationship-to-401}
 
 This specification uses 402 (Payment Required) consistently for all
 payment-related challenges, including failed credential validation.
@@ -191,7 +195,12 @@ authentication schemes. The distinction is intentional:
 
 - **402** indicates a payment barrier (initial challenge or retry needed)
 - **401** is reserved for authentication failures unrelated to payment
-- **403** indicates the payment succeeded but access is denied by policy
+- **403** indicates access is denied by policy. After a paid request,
+  it means either that the payment succeeded but policy denies access
+  ({{response-status-codes}}), or that other authentication denied
+  access and no payment settled ({{other-authentication}}). Servers
+  SHOULD say which in the Problem Details {{RFC9457}} body.
+  {: #req-core-004}
 
 This design ensures clients can distinguish payment requirements from
 other authentication schemes that use 401.
@@ -201,12 +210,14 @@ other authentication schemes that use 401.
 ### When to Return 402
 
 Servers SHOULD return 402 when:
+{: #req-core-005}
 
 - The resource requires payment as a precondition for access
 - The server can provide a Payment challenge that the client may fulfill
 - Payment is the primary barrier to access (not authentication or authorization)
 
 Servers MAY return 402 when:
+{: #req-core-006}
 
 - Offering optional paid features or premium content
 - Indicating that a previously-paid resource requires additional payment
@@ -215,6 +226,7 @@ Servers MAY return 402 when:
 ### When NOT to Return 402
 
 Servers SHOULD NOT return 402 when:
+{: #req-core-007}
 
 - The client lacks authentication credentials (use 401)
 - The client is authenticated but lacks authorization (use 403)
@@ -223,38 +235,65 @@ Servers SHOULD NOT return 402 when:
 
 Servers MUST NOT return 402 without including a `WWW-Authenticate` header
 containing at least one Payment challenge.
+{: #req-core-008}
 
-### Interaction with Other Authentication Schemes
+### Interaction with Other Authentication Schemes {#other-authentication}
 
-When a resource requires both authentication and payment, servers SHOULD:
+The Payment scheme carries payment. Apart from the payer identifier
+(`source`) and any proof a payment method defines inside `payload`,
+it does not identify the client, the payer's principal, or any other
+party. A resource MAY require any other HTTP authentication scheme,
+or any other means of authenticating a request, alongside Payment,
+such as a Bearer token, HTTP Message Signatures {{RFC9421}}, or an
+attestation carried in an application-defined header field. This
+specification calls these "other authentication" and does not define,
+register, or constrain them. Proofs that a payment method defines
+inside a Payment credential are part of the Payment scheme, not other
+authentication. The rules in this section apply to every other
+authentication mechanism, so that any of them composes with Payment
+without changes to either.
+{: #req-core-009}
 
-1. First verify authentication credentials
-2. Return 401 if authentication fails
-3. Return 402 with a Payment challenge only after successful authentication
+#### Ordering
 
-This ordering prevents information leakage about payment requirements to
-unauthenticated clients.
+When a resource requires both other authentication and payment,
+servers SHOULD:
+{: #req-core-010}
 
-When authentication succeeds but the resource also requires payment, the
-server MAY include the `header` parameter in its Payment challenge to
-select `Payment-Authorization` instead of the default `Authorization`
-for the Payment credential (see {{credential-header}}). A challenge that
-omits `header` defaults to `Authorization`. A challenge that includes
-`header="Payment-Authorization"` requires the client to send the Payment
-credential in the `Payment-Authorization` header. This allows the client
-to retain its ordinary authentication credential in `Authorization`.
+1. First verify the other authentication
+2. If it is missing or fails verification, return 401 with that
+   mechanism's challenge, or, for a mechanism that defines no
+   `WWW-Authenticate` challenge, the error response that mechanism
+   defines; if it verifies but policy denies access, return 403
+3. Return 402 with a Payment challenge only after the other
+   authentication succeeds
 
-For example, the server can issue:
+This ordering prevents information leakage about payment requirements
+to unauthenticated clients. A response sent under step 2 SHOULD NOT
+include a Payment challenge.
+{: #req-core-011}
 
-~~~http
-HTTP/1.1 402 Payment Required
-WWW-Authenticate: Payment id="x7Tg2pLqR9mKvNwY3hBcZa",
-    realm="api.example.com",
-    method="example",
-    intent="charge",
-    header="Payment-Authorization",
-    request="eyJhbW91bnQiOiIxMDAwIiwiY3VycmVuY3kiOiJ1c2QiLCJyZWNpcGllbnQiOiJhY2N0XzEyMyJ9"
-~~~
+When a request carries a Payment credential, servers MUST verify the
+other authentication before verifying, consuming, or settling the
+Payment credential. When the response denies access on the basis of
+other authentication, whether with 401, 403, or a mechanism-defined
+error, servers MUST NOT settle the payment, MUST NOT consume the
+challenge or the Payment credential, and MUST NOT issue a
+`Payment-Receipt`.
+{: #req-core-012}
+
+#### Field Selection
+
+When the other authentication uses the `Authorization` header field,
+the server SHOULD include the `header` parameter in its Payment
+challenge to select `Payment-Authorization` instead of the default
+`Authorization` for the Payment credential (see {{credential-header}}).
+A challenge that omits `header` defaults to `Authorization`. A
+challenge that includes `header="Payment-Authorization"` requires the
+client to send the Payment credential in the `Payment-Authorization`
+header. This allows the client to retain its other authentication
+credential in `Authorization`.
+{: #req-core-013}
 
 The subsequent request can then carry both a Bearer credential and a
 Payment credential:
@@ -265,6 +304,51 @@ Host: api.example.com
 Authorization: Bearer mF_9.B5f-4.1JqM
 Payment-Authorization: Payment eyJjaGFsbGVuZ2UiOiJ...
 ~~~
+
+#### Retries
+
+When a client retries a request with a Payment credential, it MUST
+send the other authentication it sent on the request that elicited
+the 402, refreshed if that mechanism requires a fresh proof per
+request (for example, a new signature with a new nonce).
+{: #req-core-014}
+
+A 401 never follows settlement, because servers verify other
+authentication first and do not consume the Payment credential when
+it fails. A client that receives a 401 in response to a request
+carrying a Payment credential MAY therefore refresh its other
+authentication and resend the same Payment credential while its
+challenge has not expired. This lets a client recover from, for
+example, an access token that expired between the 402 and the paid
+retry, without paying twice when the payment method requires paying
+before presenting the credential. A server MUST process such a
+resent credential as if presented for the first time. Clients MUST
+NOT resend a Payment credential with a different challenge.
+{: #req-core-015}
+
+A 403 does not by itself tell the client whether the payment settled
+(see {{relationship-to-401}}). Clients SHOULD NOT resend a Payment
+credential to recover from a 403, unless the response states, in its
+Problem Details body or as the other authentication mechanism
+defines, that other authentication denied access and no payment
+settled. In that case the client MAY resend the same Payment
+credential under the same conditions as after a 401. This section
+does not restrict retries that other sections permit, such as
+retries with an `Idempotency-Key`
+({{idempotency-and-side-effects}}).
+{: #req-core-016}
+
+#### Binding Other Authentication to a Challenge
+
+Other authentication MAY bind its proof to a specific Payment
+challenge, so that the proof cannot be reused with a different
+payment. This specification does not define such a binding. A
+mechanism that defines one SHOULD cover the challenge `id`, which
+servers already bind to the payment terms ({{challenge-binding}}). For
+example, an HTTP Message Signature {{RFC9421}} that covers the field
+carrying the Payment credential covers the echoed challenge, and
+through it the challenge `id`.
+{: #req-core-017}
 
 # The Payment Authentication Scheme
 
@@ -289,15 +373,19 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   missing or empty. Servers MUST bind this value to the challenge
   parameters as described in {{challenge-binding}}. Clients MUST include
   this value unchanged in the credential.
+{: #req-core-018}
 
 **`realm`**: Protection space identifier per {{RFC9110}}. Servers MUST
   include this parameter to define the scope of the payment requirement.
+{: #req-core-019}
 
 **`method`**: Payment method identifier ({{payment-methods}}). MUST be a lowercase
   ASCII string.
+{: #req-core-020}
 
 **`intent`**: Payment intent type ({{payment-intents}}). The value MUST be a
   registered entry in the IANA "HTTP Payment Intents" registry.
+{: #req-core-021}
 
 **`request`**: Base64url-encoded {{RFC4648}} JSON {{RFC8259}} containing
   payment-method-specific data needed to complete payment. Structure is
@@ -309,6 +397,7 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   request as it appears on the wire, different JSON serialization orders
   would produce different HMAC values, breaking cross-implementation
   interoperability.
+{: #req-core-022}
 
 ### Optional Parameters
 
@@ -318,15 +407,18 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   MUST submit the credential with a request body whose digest matches this
   value. See {{request-body-digest-binding}} for body binding
   requirements.
+{: #req-core-023}
 
 **`expires`**: Timestamp indicating when this challenge expires, formatted
   as an {{RFC3339}} date-time string (e.g., `"2025-01-15T12:00:00Z"`).
   Servers SHOULD include this parameter. Clients MUST NOT submit
   credentials for expired challenges.
+{: #req-core-024}
 
 **`description`**: Human-readable description of the resource or payment
   purpose. This parameter is for display purposes only and MUST NOT be
   relied upon for payment verification (see {{amount-verification}}).
+{: #req-core-025}
 
 **`header`**: Selects the HTTP field for the Payment credential, as
   specified in {{credential-header}}. When present, the value MUST be
@@ -344,6 +436,7 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   credential's `challenge` object. `Payment-Authorization` is
   RECOMMENDED when a resource needs to preserve `Authorization` for
   ordinary authentication.
+{: #req-core-026}
 
 **`opaque`**: Base64url-encoded {{RFC4648}} JSON {{RFC8259}} containing
   server-defined correlation data (e.g., a payment processor intent
@@ -353,8 +446,10 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   serialized using JSON Canonicalization Scheme (JCS) {{RFC8785}} before
   base64url encoding. Servers MUST include `opaque` in the challenge
   binding ({{challenge-binding}}) to ensure tamper protection.
+{: #req-core-027}
 
 Unknown parameters MUST be ignored by clients.
+{: #req-core-028}
 
 #### Challenge Binding
 
@@ -363,19 +458,23 @@ Servers MUST bind the challenge `id` to `realm`, `method`, `intent`, and
 prevents request integrity attacks where a client signs or submits a
 payment different from what the server intended. The `description`
 parameter is excluded because it is not used for payment verification.
+{: #req-core-029}
 
 Servers MUST verify the binding when processing a credential and MUST
 reject a credential whose echoed challenge parameters do not match the
 expected binding.
+{: #req-core-030}
 
 The binding mechanism is implementation-defined. Servers MAY use stateful
 storage (e.g., database lookup) or stateless verification (e.g., HMAC,
 authenticated encryption) to validate the binding.
+{: #req-core-031}
 
 ##### Recommended: HMAC-SHA256 Binding
 
 Servers using HMAC-SHA256 for stateless challenge binding SHOULD compute
 the challenge `id` as follows:
+{: #req-core-032}
 
 The HMAC input consists of six fixed prefix slots, an optional `header`
 slot, and a final `opaque` slot. Required fields supply their string value;
@@ -538,6 +637,7 @@ Decoded `request` example:
 This challenge includes `header="Payment-Authorization"`. The client
 MUST send the corresponding Payment credential in the
 `Payment-Authorization` header, not in `Authorization`.
+{: #req-core-033}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -555,6 +655,7 @@ WWW-Authenticate: Payment id="x7Tg2pLqR9mKvNwY3hBcZa",
 
 Servers SHOULD include the `digest` parameter when issuing challenges for
 requests with bodies. The digest value is computed per [RFC9530]:
+{: #req-core-034}
 
 ~~~http
 WWW-Authenticate: Payment id="...",
@@ -567,6 +668,7 @@ WWW-Authenticate: Payment id="...",
 ~~~
 
 When verifying a credential with a `digest` parameter, servers MUST:
+{: #req-core-035}
 
 1. Compute the digest of the current request body per [RFC9530]
 2. Compare it with the `digest` value from the challenge
@@ -580,6 +682,7 @@ The default HTTP field for the Payment credential is `Authorization`.
 A challenge that omits the `header` parameter selects this default.
 Clients receiving such a challenge MUST send the Payment credential in
 the `Authorization` header.
+{: #req-core-036}
 
 A challenge that includes the `header` parameter selects
 `Payment-Authorization` instead of the default. The value MUST be
@@ -591,10 +694,12 @@ challenge MUST send the Payment credential in the
 a different field than the one selected by the challenge. Clients MUST
 treat any other `header` value as an unrecognized challenge and MUST NOT
 send a Payment credential for it.
+{: #req-core-037}
 
 Servers MUST accept a Payment credential for a given challenge only from
 the field selected by that challenge. A Payment credential received in
 any other field MUST NOT satisfy the challenge.
+{: #req-core-038}
 
 The field value uses base64url encoding without
 padding per {{RFC4648}} Section 5:
@@ -610,8 +715,11 @@ containing:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `challenge` | object | Yes | Echoed challenge parameters |
-| `source` | string | No | Payer identifier (RECOMMENDED: DID format per [W3C-DID]) |
+| `source` | string | No | Payer identifier (see below) |
 | `payload` | object | Yes | Method-specific payment proof |
+
+It is RECOMMENDED that `source` use the DID format [W3C-DID].
+{: #req-core-100}
 
 The `challenge` object contains the parameters from the original challenge:
 
@@ -634,6 +742,7 @@ exact structure.
 
 When the original challenge omitted `header`, clients MUST NOT include a
 `header` field in the credential's `challenge` object.
+{: #req-core-039}
 
 ### Example Credential
 
@@ -670,6 +779,7 @@ This credential corresponds to a challenge that included
 `header="Payment-Authorization"`. The client MUST send it in
 `Payment-Authorization`, and MUST echo `header` in the credential's
 `challenge` object:
+{: #req-core-040}
 
 ~~~http
 GET /api/data HTTP/1.1
@@ -700,6 +810,7 @@ Decoded credential:
 ## Payment-Receipt Header {#payment-receipt-header}
 
 Servers SHOULD include a `Payment-Receipt` header on successful responses:
+{: #req-core-041}
 
 ~~~abnf
 Payment-Receipt = base64url-nopad
@@ -715,17 +826,20 @@ The decoded JSON object contains:
 | `reference` | string | Method-specific reference (tx hash, invoice id, etc.) |
 
 Payment method specifications MAY define additional fields for receipts.
+{: #req-core-042}
 
 ### Receipt Status Semantics
 
 The `status` field MUST be `"success"`, indicating the payment was
 verified and settled successfully. Receipts are only issued on
 successful payment responses (2xx status codes).
+{: #req-core-043}
 
 Servers MUST NOT return a `Payment-Receipt` header on error responses.
 Payment failures are communicated via HTTP status codes and Problem
 Details {{RFC9457}}. Servers MUST return 402 with a fresh challenge
 and appropriate problem type when payment verification fails.
+{: #req-core-044}
 
 # Payment Methods {#payment-methods}
 
@@ -738,6 +852,7 @@ payment-method-id = 1*LOWERALPHA
 ~~~
 
 Method identifiers are case-sensitive and MUST be lowercase.
+{: #req-core-045}
 
 ## Method Registry
 
@@ -770,6 +885,7 @@ See the Payment Intent Registry for registered intents.
 ## Intent Negotiation
 
 If a server supports multiple intents, it MAY issue multiple challenges:
+{: #req-core-046}
 
 ~~~http
 WWW-Authenticate: Payment id="abc", realm="api.example.com", method="example", intent="charge", request="..."
@@ -778,11 +894,13 @@ WWW-Authenticate: Payment id="def", realm="api.example.com", method="example", i
 
 Clients choose which challenge to respond to. Clients that do not
 recognize an intent SHOULD treat the challenge as unsupported.
+{: #req-core-047}
 
 ## Client Payment Preferences {#client-payment-preferences}
 
 Clients MAY send an `Accept-Payment` request header to declare which
 payment method and intent combinations they support.
+{: #req-core-048}
 
 The header uses the same weighted-preference model as other HTTP
 negotiation fields: omitted `q` values are equivalent to `q=1`, and
@@ -806,8 +924,10 @@ Accept-Payment: tempo/charge, tempo/session;q=0, solana/charge
 
 When `Accept-Payment` is present, servers SHOULD consider it when
 choosing which Payment challenges to return.
+{: #req-core-049}
 
 Specifically, servers SHOULD:
+{: #req-core-050}
 
 - Filter challenges to those matching at least one declared range with `q>0`
 - Order matching challenges by descending client `q` value
@@ -816,16 +936,20 @@ Specifically, servers SHOULD:
 
 If `Accept-Payment` is absent, servers MUST behave as though the client
 accepts any method and intent combination.
+{: #req-core-051}
 
 If `Accept-Payment` is malformed, servers MAY ignore it.
+{: #req-core-052}
 
 If `Accept-Payment` is present but no available challenge matches a
 declared range with `q>0`, servers MAY ignore the header and return
 their normal set of challenges.
+{: #req-core-053}
 
 The `WWW-Authenticate: Payment` challenge remains authoritative even
 when `Accept-Payment` is used. Clients MUST validate the returned
 challenge before authorizing payment.
+{: #req-core-054}
 
 # Error Handling
 
@@ -833,6 +957,7 @@ challenge before authorizing payment.
 
 Servers SHOULD return Problem Details {{RFC9457}} error bodies for
 payment-related errors, using the HTTP status defined below. For example:
+{: #req-core-055}
 
 ~~~json
 {
@@ -846,6 +971,7 @@ payment-related errors, using the HTTP status defined below. For example:
 The `type` URI SHOULD correspond to one of the problem types defined
 below, and the canonical base URI for problem types is
 `https://paymentauth.org/problems/`.
+{: #req-core-056}
 
 ## Error Codes
 
@@ -867,6 +993,7 @@ below, and the canonical base URI for problem types is
 
 Servers SHOULD use the `Retry-After` HTTP header {{RFC9110}} to indicate
 when clients may retry:
+{: #req-core-057}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -879,6 +1006,7 @@ WWW-Authenticate: Payment ...
 ## Payment Method Specifications
 
 Payment method specifications MUST define:
+{: #req-core-058}
 
 1. **Method Identifier**: Unique lowercase string
 2. **Request Schema**: JSON structure for the `request` parameter
@@ -899,6 +1027,7 @@ authentication schemes (`Basic`, `Bearer`, `Digest`). Evolution happens
 through adding optional parameters and fields; implementations MUST
 ignore unknown parameters and fields. If a future change is truly
 incompatible, a new scheme name (e.g., `Payment2`) would be registered.
+{: #req-core-059}
 
 ### Payment Methods {#versioning-payment-methods}
 
@@ -909,6 +1038,7 @@ adds a `version` field starting at `2`. Compatible changes (adding
 optional fields, defining defaults) do not require a version change.
 Methods MAY also register a new identifier for changes fundamental
 enough to warrant a distinct name.
+{: #req-core-060}
 
 ### Payment Intents {#versioning-payment-intents}
 
@@ -920,15 +1050,19 @@ identifier (e.g., `charge-v2`).
 ## Custom Parameters
 
 Implementations MAY define additional parameters in challenges:
+{: #req-core-061}
 
 - Parameters MUST use lowercase names
+  {: #req-core-062}
 - Unknown parameters MUST be ignored by clients
+  {: #req-core-063}
 
 ## Size Considerations
 
 Servers SHOULD keep challenges under 8KB. Clients MUST be able to handle
 challenges of at least 4KB. Servers MUST be able to handle credentials
 of at least 4KB.
+{: #req-core-064}
 
 # Internationalization Considerations
 
@@ -939,12 +1073,14 @@ All string values use UTF-8 encoding {{RFC3629}}:
 - The `request` and credential payloads are JSON {{RFC8259}}
 - Payment method identifiers are restricted to ASCII lowercase
 - The `realm` parameter SHOULD use ASCII-only values per {{RFC9110}}
+  {: #req-core-065}
 
 ## Human-Readable Text
 
 The `description` parameter may contain localized text. Servers SHOULD
 use the `Accept-Language` request header {{RFC9110}} to determine the
 appropriate language.
+{: #req-core-066}
 
 # Security Considerations
 
@@ -960,14 +1096,17 @@ This specification assumes:
 
 This specification REQUIRES TLS 1.2 {{!RFC5246}} or later for all Payment
 authentication flows. TLS 1.3 {{RFC8446}} is RECOMMENDED.
+{: #req-core-067}
 
 Implementations MUST use TLS when transmitting Payment challenges and
 credentials. Payment credentials contain sensitive authorization data
 that could result in financial loss if intercepted.
+{: #req-core-068}
 
 Servers MUST NOT issue Payment challenges over unencrypted HTTP. Clients
 MUST NOT send Payment credentials over unencrypted HTTP. Implementations
 SHOULD reject Payment protocol messages received over non-TLS connections.
+{: #req-core-069}
 
 ### Credential Handling
 
@@ -975,10 +1114,12 @@ Payment credentials are bearer tokens that authorize financial transactions.
 Servers and intermediaries MUST NOT log Payment credentials or include them
 in error messages, debugging output, or analytics. Credential exposure could
 enable replay attacks or unauthorized payments.
+{: #req-core-070}
 
 Implementations MUST treat Payment credentials with the same care as
 authentication passwords or session tokens. Credentials SHOULD be stored
 only in memory and cleared after use.
+{: #req-core-071}
 
 ### Challenge-Binding Secret Management
 
@@ -986,11 +1127,13 @@ Implementations that use a shared secret for stateless challenge binding
 (for example, HMAC) MUST keep that secret on trusted server-side systems
 only and MUST NOT disclose it to clients. Servers MUST NOT log the secret
 or include it in error messages, debugging output, or analytics.
+{: #req-core-072}
 
 If a server rotates a challenge-binding secret, it SHOULD continue
 verifying challenges issued under the previous secret until those
 challenges expire, or use an equivalent migration strategy that avoids
 invalidating unexpired challenges.
+{: #req-core-073}
 
 
 ## Replay Protection
@@ -999,20 +1142,23 @@ Payment methods used with this specification MUST provide single-use
 proof semantics. A payment proof MUST be usable exactly once; subsequent
 attempts to use the same proof MUST be rejected by the payment method
 infrastructure.
+{: #req-core-074}
 
 
-## Idempotency and Side Effects
+## Idempotency and Side Effects {#idempotency-and-side-effects}
 
 Servers MUST NOT perform side effects (database writes, external API
 calls, resource creation) for requests that have not been paid. The
 unpaid request that triggers a 402 challenge MUST NOT modify server
 state beyond recording the challenge itself.
+{: #req-core-075}
 
 For non-idempotent methods (POST, PUT, DELETE), servers SHOULD accept
 an `Idempotency-Key` header to enable safe client retries. When a client
 retries a request with the same `Idempotency-Key` and a valid Payment
 credential, the server SHOULD return the same response as the original
 successful request without re-executing the operation.
+{: #req-core-076}
 
 ## Concurrent Request Handling
 
@@ -1020,15 +1166,18 @@ Servers MUST ensure that concurrent requests with the same Payment
 credential result in at most one successful payment settlement and one
 resource delivery. Race conditions between parallel requests could
 otherwise cause double-payment or double-delivery.
+{: #req-core-077}
 
 Implementations SHOULD use atomic operations or distributed locks when
 verifying and consuming Payment credentials. The credential verification
 and resource delivery SHOULD be performed as an atomic operation where
 possible.
+{: #req-core-078}
 
 ## Amount Verification {#amount-verification}
 
 Clients MUST verify before authorizing payment:
+{: #req-core-079}
 
 1. Requested amount is reasonable for the resource
 2. Recipient/address is expected
@@ -1038,17 +1187,38 @@ Clients MUST verify before authorizing payment:
 Clients MUST NOT rely on the `description` parameter for payment
 verification. Malicious servers could provide a misleading description
 while the actual `request` payload requests a different amount.
+{: #req-core-080}
 
 ## Privacy
 
-- Servers MUST NOT require user accounts for payment.
+- Servers MUST NOT require user accounts for payment. A resource MAY
+  still require other authentication for access, as a policy separate
+  from payment.
+  {: #req-core-081}
 - Payment methods SHOULD support pseudonymous options where possible.
+  {: #req-core-082}
 - Servers SHOULD NOT log Payment credentials in plaintext
+  {: #req-core-083}
 
 ## Credential Storage
 
 Implementations MUST treat any header carrying a Payment credential and
 `Payment-Receipt` headers as sensitive data.
+{: #req-core-084}
+
+## Other Authentication Credentials
+
+Credentials for other authentication ({{other-authentication}}) can
+be bearer tokens that any holder can replay. Clients SHOULD send them
+only to the origins they were issued for, and MUST NOT send them on a
+redirect to another origin. Intermediaries that forward a paid
+request to another origin MUST NOT forward the client's other
+authentication credentials unless that mechanism permits it. Servers
+MUST NOT accept a proof of other authentication from a
+`Payment-Receipt` or from a Payment credential's `opaque` value.
+Proofs that a payment method defines inside `payload` are part of the
+Payment scheme and are governed by that method's specification.
+{: #req-core-085}
 
 ## Intermediary Handling of 402
 
@@ -1061,18 +1231,22 @@ authentication prompts) may not apply the same behavior to 402.
 
 Servers SHOULD NOT rely on intermediary-specific handling of 402 responses.
 Clients MUST be prepared to receive 402 responses through any intermediary.
+{: #req-core-086}
 
 ## Caching
 
 Payment challenges contain unique identifiers and time-sensitive payment
 data that MUST NOT be cached or reused. To prevent challenge replay and
 stale payment information:
+{: #req-core-087}
 
 Servers MUST send `Cache-Control: no-store` {{RFC9111}} with 402 responses; this ensures no shared cache reuse.
+{: #req-core-088}
 
 Responses containing `Payment-Receipt` headers MUST include
 `Cache-Control: private` to prevent shared caches from storing
 payment receipts.
+{: #req-core-089}
 
 When a request carries a Payment credential in a field other than
 `Authorization`, every corresponding response MUST include
@@ -1081,10 +1255,12 @@ Section 3.5 restricts shared caching of responses to requests that
 contain `Authorization`; that protection does not apply to
 `Payment-Authorization`. `Payment-Receipt` is optional and does not by
 itself prevent shared caches from storing those responses.
+{: #req-core-090}
 
 ## Cross-Origin Considerations
 
 Clients (particularly browser-based wallets) SHOULD:
+{: #req-core-091}
 
 - Clearly display the origin requesting payment
 - Require explicit user confirmation before authorizing payments
@@ -1094,6 +1270,7 @@ Clients (particularly browser-based wallets) SHOULD:
 
 Servers SHOULD implement rate limiting on challenges issued and
 credential verification attempts.
+{: #req-core-092}
 
 # IANA Considerations
 
@@ -1297,6 +1474,7 @@ Accept-Payment: tempo/charge, tempo/session, stripe/charge;q=0.5, solana/charge;
 If the server supports all four combinations, it SHOULD prefer the
 higher-ranked `tempo` challenges, then `stripe/charge`, then
 `solana/charge`:
+{: #req-core-093}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -1310,6 +1488,7 @@ WWW-Authenticate: Payment id="kD4vLmNpQ2rStUwX5yAbCe", realm="api.example.com", 
 When multiple entries omit `q`, they are equally preferred. In that
 case, the server MAY order the returned challenges according to its own
 policy:
+{: #req-core-094}
 
 ~~~http
 GET /resource HTTP/1.1
@@ -1337,6 +1516,7 @@ Accept-Payment: tempo/*, solana/*;q=0.6, stripe/charge;q=0.2
 If the server can offer `tempo/session`, `tempo/charge`,
 `solana/charge`, and `stripe/charge`, it SHOULD rank the `tempo` offers
 first, then `solana/charge`, then `stripe/charge`:
+{: #req-core-095}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -1360,6 +1540,7 @@ Accept-Payment: tempo/charge, tempo/session;q=0, solana/charge;q=0.8, stripe/cha
 If the server would otherwise offer `tempo/charge`, `tempo/session`,
 `solana/charge`, and `stripe/charge`, it SHOULD omit `tempo/session`
 from the ranked set:
+{: #req-core-096}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -1422,6 +1603,7 @@ Decoded `request`:
 
 Servers MAY return multiple Payment challenges in a single 402 response,
 each with a different payment method or configuration:
+{: #req-core-097}
 
 ~~~http
 HTTP/1.1 402 Payment Required
@@ -1436,9 +1618,11 @@ one Payment credential in the subsequent request, in the field selected
 by that challenge ({{credential-header}}). A selected challenge that
 omits `header` uses `Authorization`; a selected challenge that includes
 `header` requires the credential in `Payment-Authorization`.
+{: #req-core-098}
 
 Servers receiving multiple Payment credentials in a single request
 SHOULD reject with 400 (Bad Request).
+{: #req-core-099}
 
 ## Failed Payment Verification
 

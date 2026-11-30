@@ -1,4 +1,4 @@
-.PHONY: docker-build build build-docker build-local check shell clean lint test site
+.PHONY: docker-build build build-docker build-local check shell clean lint test site codeowners
 
 docker-build:
 	docker build -t ietf-spec-tools .
@@ -26,6 +26,8 @@ lint:
 	docker run --rm -v "$$(pwd)":/data ietf-spec-tools python3 /data/scripts/lint_external_section_refs.py
 	docker run --rm -v "$$(pwd)":/data ietf-spec-tools python3 /data/scripts/lint_examples.py
 	docker run --rm -v "$$(pwd)":/data ietf-spec-tools python3 /data/scripts/lint_problem_types.py
+	docker run --rm -v "$$(pwd)":/data ietf-spec-tools python3 /data/scripts/lint_requirements.py
+	docker run --rm -v "$$(pwd)":/data ietf-spec-tools python3 /data/scripts/check_requirement_ledger.py
 
 test:
 	docker run --rm -v "$$(pwd)":/data -w /data/scripts ietf-spec-tools pytest -v
@@ -34,3 +36,7 @@ site: build
 	@python3 scripts/gen_index.py
 	@python3 scripts/gen_problems.py
 	@python3 scripts/serve.py
+
+# Regenerate .github/CODEOWNERS from who submitted each spec (needs full git history).
+codeowners:
+	python3 scripts/gen_codeowners.py

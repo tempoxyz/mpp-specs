@@ -6,11 +6,12 @@ The IETF Internet-Drafts that define the Machine Payments Protocol: the `Payment
 
 ```bash
 make docker-build   # build the ietf-spec-tools image (kramdown-rfc, xml2rfc, rfclint, pytest); once, and after Dockerfile changes
-make lint           # frontmatter, JSON examples, external section refs, encoded examples, problem types
+make lint           # frontmatter, JSON examples, external section refs, encoded examples, problem types, requirement IDs (warn only), requirement ID ledger
 make test           # pytest over scripts/ (scripts/test_*.py)
 make check          # build every draft to XML/HTML/TXT/PDF in artifacts/, then rfclint the XML
 make build          # build only (scripts/gen.sh in Docker)
 make site           # build, generate the index and problem pages, serve them locally
+make codeowners     # regenerate .github/CODEOWNERS from who submitted each spec; needs full git history
 ```
 
 CI (`pr-check.yml`) runs the same steps inside the Docker image. Run one script test with `docker run --rm -v "$(pwd)":/data -w /data/scripts ietf-spec-tools pytest -v test_lint_frontmatter.py`. Everything runs in Docker; without it, `bundle install` and `pip install -r requirements.txt` and then `./scripts/gen.sh` (or `make build-local`) build locally. No test needs a localnet or secrets.
@@ -30,11 +31,12 @@ CI (`pr-check.yml`) runs the same steps inside the Docker image. Run one script 
 
 ## Conventions
 
-- A modified draft bumps its revision: rename the file (`-00` → `-01`) and update `docname` and `version` in its frontmatter to match. `scripts/bump_and_rename.sh` does this for the core draft.
+- Edit drafts in place: don't rename a draft or change its `docname` or `version` because its content changed. Only the core draft gets a new revision, and only to submit it to the IETF datatracker (`scripts/bump_and_rename.sh`, see Pull requests and publishing). Breaking changes to a method use `methodDetails.version` (STYLE.md, Versioning).
 - New intents, methods and extensions start from the matching template in `examples/`. A method may define a new intent in its own draft (experimental); extract it to `specs/intents/` once two or more methods implement it. Core protocol changes start with an issue.
 - Frontmatter needs `title`, `abbrev`, `docname`, `version`, `category`, `ipr` (`noModificationTrust200902`), `submissiontype`, `consensus` and `author` (`name`, `ins`, `email`, `org` in that order); `lint_frontmatter.py` enforces it.
 - Avoid new hardcoded external section references such as `Section X.Y of {{I-D...}}`; allowed ones are listed in `scripts/allowed_external_section_refs.txt`.
 - Write in RFC 7322 style with RFC 2119/8174 keywords, terms defined before use, and Security and IANA Considerations in every draft (STYLE.md). Keep Markdown source lines under 72 characters.
+- Every normative statement carries a requirement ID, `{: #req-<draft>-<nnn>}` on the line after it, never renumbered or reused (STYLE.md). `python3 scripts/lint_requirements.py --strict <draft>` checks a tagged draft. It reads the draft as kramdown-rfc renders it, so it needs kramdown-rfc (run it in the Docker image). After changing a tagged rule, run `python3 scripts/check_requirement_ledger.py --update` and commit `specs/requirements.lock`; CI fails on a reused, renumbered or unrecorded ID.
 - JSON and encoded examples must be valid and decode to what they claim; problem types used in drafts must have pages (`lint_problem_types.py`).
 - Cross-references flow downward: core → intents → methods.
 - Versioning: the core carries no wire version, intents carry none, and methods may add `methodDetails.version` (absent means 1) for breaking changes. Implementations ignore unknown fields.
