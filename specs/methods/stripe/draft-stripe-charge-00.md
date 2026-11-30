@@ -145,6 +145,7 @@ charge
 ~~~
 
 The intent identifier is case-sensitive and MUST be lowercase.
+{: #req-stripe-charge-001}
 
 # Intent: "charge"
 
@@ -162,6 +163,7 @@ The `request` parameter in the `WWW-Authenticate` challenge contains a
 base64url-encoded JSON object with the following fields. The JSON MUST
 be serialized using JSON Canonicalization Scheme (JCS) {{RFC8785}} before
 base64url encoding, per {{I-D.httpauth-payment}}.
+{: #req-stripe-charge-002}
 
 ## Shared Fields
 
@@ -237,6 +239,7 @@ contains the following fields:
 # Verification Procedure {#charge-verification}
 
 Servers MUST verify Payment credentials for charge intent:
+{: #req-stripe-charge-003}
 
 1. Verify the challenge ID matches the one issued
 2. Verify the challenge has not expired
@@ -247,11 +250,13 @@ Servers MUST verify Payment credentials for charge intent:
 Servers MUST complete challenge ID validation and expiry checks (steps 1-2)
 before processing credential material (steps 3-5). This ensures basic
 request validity is established before accessing payment tokens.
+{: #req-stripe-charge-004}
 
 ## Challenge Binding
 
 Servers MUST verify that the credential corresponds to the exact challenge
 issued. This includes validating:
+{: #req-stripe-charge-005}
 
 - Challenge ID
 - Amount (if specified in request)
@@ -268,6 +273,7 @@ issued. This includes validating:
    SPT as `shared_payment_granted_token`. The server MAY include
    Stripe Connect settlement parameters as described in
    {{stripe-connect-settlement}}:
+   {: #req-stripe-charge-006}
 
 ~~~ javascript
 const stripeDetails = request.methodDetails || {};
@@ -328,6 +334,7 @@ const paymentIntent = await stripe.paymentIntents.create(
 
 3. Server MUST verify the PaymentIntent `status` is `"succeeded"`
    before returning 200 with `Payment-Receipt` header
+   {: #req-stripe-charge-007}
 4. If the PaymentIntent fails or requires additional action, server
    returns 402 with a new challenge
 
@@ -336,12 +343,14 @@ const paymentIntent = await stripe.paymentIntents.create(
 Servers SHOULD include an idempotency key derived from the challenge ID
 and SPT when creating PaymentIntents. This prevents duplicate charges
 if the client retries a request.
+{: #req-stripe-charge-008}
 
 **Settlement timing:**
 
 Stripe processes fund transfers asynchronously. Servers SHOULD return
 200 immediately after PaymentIntent confirmation (status `"succeeded"`),
 even if final fund settlement to the merchant is pending.
+{: #req-stripe-charge-009}
 
 ## Stripe Connect Settlement {#stripe-connect-settlement}
 
@@ -349,6 +358,7 @@ Servers that use Stripe Connect MAY apply Connect parameters when
 creating the Stripe PaymentIntent. These parameters are settlement
 policy inputs controlled by the server, not payment request fields
 that clients need in order to create an SPT.
+{: #req-stripe-charge-010}
 
 The following Stripe PaymentIntent create parameters are compatible
 with this specification:
@@ -366,6 +376,7 @@ Servers SHOULD derive Connect settlement parameters from server-side
 merchant configuration, platform policy, order state, or equivalent
 trusted state. Servers MUST NOT include Connect settlement parameters
 in the MPP challenge.
+{: #req-stripe-charge-011}
 
 ## Receipt Generation
 
@@ -373,6 +384,7 @@ Upon successful settlement, servers MUST return a `Payment-Receipt` header
 per {{I-D.httpauth-payment}}. Servers MUST NOT include a
 `Payment-Receipt` header on error responses; failures are communicated via
 HTTP status codes and Problem Details.
+{: #req-stripe-charge-012}
 
 The receipt payload for Stripe charge:
 
@@ -394,6 +406,7 @@ duplicate PaymentIntent creation. Servers MUST enforce single-use
 challenge IDs per {{I-D.httpauth-payment}} and SHOULD
 use Stripe idempotency keys to prevent repeated charges. Servers MAY
 additionally maintain a local replay cache of consumed challenge IDs.
+{: #req-stripe-charge-013}
 
 ## Amount Verification
 
@@ -402,6 +415,7 @@ expectation before creating an SPT. The SPT usage limits constrain the
 currency, maximum amount, and expiration window granted to the seller,
 but those limits are derived from the challenge parameters the client
 accepts.
+{: #req-stripe-charge-014}
 
 **Verification checklist:**
 
@@ -415,24 +429,31 @@ accepts.
 
 Servers that use Stripe Connect settlement parameters MUST validate
 those parameters before creating the PaymentIntent:
+{: #req-stripe-charge-015}
 
 - Connected account identifiers, including `stripeAccount`,
   `on_behalf_of`, and `transfer_data[destination]`, MUST refer to
   connected accounts that the server is authorized to use for the
   current request.
+  {: #req-stripe-charge-016}
 - `transfer_data[destination]` MUST be present when `transfer_data`
   is present.
+  {: #req-stripe-charge-017}
 - `application_fee_amount`, when present, MUST be a non-negative
   integer no greater than the PaymentIntent `amount`.
+  {: #req-stripe-charge-018}
 - `transfer_data[amount]`, when present, MUST be a non-negative
   integer no greater than the PaymentIntent `amount`.
+  {: #req-stripe-charge-019}
 - `transfer_group`, when present, MUST be derived from an order,
   invoice, request, or similar reconciliation identifier and MUST NOT
   be treated as secret.
+  {: #req-stripe-charge-020}
 
 Servers MUST NOT accept Connect settlement parameters from clients
 unless an explicit trust boundary authorizes that client to control
 settlement routing or platform fees.
+{: #req-stripe-charge-021}
 
 ## PCI DSS Compliance
 
@@ -443,6 +464,7 @@ significantly reducing PCI DSS compliance scope.
 
 All communication MUST use TLS 1.2 or higher. Shared Payment Tokens MUST
 only be transmitted over HTTPS connections.
+{: #req-stripe-charge-022}
 
 # IANA Considerations
 
