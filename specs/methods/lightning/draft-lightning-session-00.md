@@ -1307,10 +1307,20 @@ Schema draft version is required or assumed.
       "enum": ["succeeded", "failed", "skipped"]
     }
   },
-  "dependentRequired": {
-    "refundSats": ["refundStatus"],
-    "refundStatus": ["refundSats"]
-  }
+  "allOf": [
+    {
+      "anyOf": [
+        { "not": { "required": ["refundSats"] } },
+        { "required": ["refundStatus"] }
+      ]
+    },
+    {
+      "anyOf": [
+        { "not": { "required": ["refundStatus"] } },
+        { "required": ["refundSats"] }
+      ]
+    }
+  ]
 }
 ~~~
 
