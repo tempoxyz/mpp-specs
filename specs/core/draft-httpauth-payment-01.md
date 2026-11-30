@@ -177,16 +177,21 @@ conditions.
 | Payment proof invalid or verification failed | 402 | Fresh challenge + `verification-failed` problem |
 | Payment verified, access granted | 200 | Resource + optional `Payment-Receipt` |
 | Payment verified, but policy denies access | 403 | No challenge (payment was valid) |
-| Credential presented, but resource no longer exists | 404 or 410 | No challenge; credential not consumed; no settlement |
+| Credential presented, but resource no longer exists | 404 or 410 | No challenge; credential not consumed |
 
 Servers MUST return 402 with a `WWW-Authenticate: Payment` header when
 payment is required or when a payment credential fails validation
 (see {{usage-of-402}} for details).
 {: #req-core-003}
 
-Servers SHOULD check that the target resource exists before
-consuming a credential or settling a payment.
+Servers MUST NOT consume a Credential or settle a payment for a
+resource that no longer exists; they respond 404 or 410 without a
+Challenge.
 {: #req-core-101}
+
+For payment methods where payment settles before the Credential is
+presented (see {{relationship-to-401}}), recovery is defined by the
+payment method specification.
 
 Error details are provided in the response body using Problem Details
 {{RFC9457}} rather than in the `WWW-Authenticate` header parameters.
