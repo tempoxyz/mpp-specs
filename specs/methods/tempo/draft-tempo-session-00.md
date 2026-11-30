@@ -1256,7 +1256,8 @@ On `action="open"`, servers MUST:
    add fee payer signature using domain `0x78` (see {{fee-payment}}) and
    broadcast. Otherwise, broadcast as-is. Servers MUST refuse an
    `open` transaction, v1 or v2, without an expiring nonce, so that
-   its `validBefore` bounds how long its reservation (see below) lasts.
+   its `validBefore`, which Tempo caps at a short window past the
+   block time, bounds how long its reservation (see below) lasts.
    For v2, servers MUST also verify the payload `descriptor`, the computed
    `channelId`, the descriptor `expiringNonceHash`, and the emitted channel
    open receipt before accepting the credential.
@@ -1288,13 +1289,21 @@ A repeated `open` MUST NOT be co-signed, broadcast or accepted. When
 step 1 decodes the transaction, and before it adds a fee payer
 signature or broadcasts, the server MUST atomically reserve the
 `channelId`, and MUST reject an `open` whose `channelId` is already
-reserved, tracked or on chain. A pending `open` is public, so without
+reserved or tracked. A pending `open` is public, so without
 the reservation two copies of it could both pass steps 1-3 before it
 is mined. The server returns 402 with a fresh Challenge and MUST keep
 the channel's existing `acceptedCumulative` and `spent` (see
 {{server-accounting}}); the client continues with
 `action="voucher"`, which also covers a retry after a crash (see
 below).
+
+An `open` whose `channelId` is already on chain but neither reserved
+nor tracked, for example one the payer broadcast itself, is not a
+repeated `open`: the server MUST NOT co-sign or broadcast it, and
+MUST atomically reserve the `channelId` with the decoded `open` and
+any initial voucher, then resolve the reservation from chain state as
+below. The channel thus gets tracked state exactly once, however many
+copies of the `open` arrive.
 
 The reservation becomes the channel's tracked state at step 4. Servers
 MUST make that change atomic and run it once: step 4 initializes state
@@ -1408,7 +1417,8 @@ Servers MUST treat voucher submissions idempotently:
   {{voucher-disclosure}}), which step 6 of {{voucher-verification}}
   rejects
 - Submitting a voucher with lower `cumulativeAmount` than highest accepted
-  MUST be rejected
+  MUST be rejected, except a close voucher, which {{cooperative-close}}
+  governs
 - Clients MAY safely retry voucher submissions after network failures
 
 A voucher is a cumulative authorization, not a single-use proof:
@@ -1461,7 +1471,7 @@ Problem type URIs:
 | `https://paymentauth.org/problems/session/amount-exceeds-deposit` | Voucher amount exceeds channel deposit |
 | `https://paymentauth.org/problems/session/delta-too-small` | Amount increase below `minVoucherDelta` |
 | `https://paymentauth.org/problems/session/channel-not-found` | No channel with this ID exists |
-| `https://paymentauth.org/problems/session/channel-finalized` | Channel has been closed |
+| `https://paymentauth.org/problems/session/channel-finalized` | Channel has been closed, or the server is closing it |
 | `https://paymentauth.org/problems/session/challenge-not-found` | Challenge ID unknown or expired |
 | `https://paymentauth.org/problems/session/insufficient-balance` | Insufficient authorized balance for request |
 
@@ -1515,7 +1525,12 @@ available = acceptedCumulative - spent
 ## Per-Request Processing {#per-request-processing}
 
 For each request carrying a Payment credential with `intent="session"`,
-servers MUST follow this procedure:
+servers MUST follow this procedure, except for a credential with
+`action="close"`. A close is not a request for metered service:
+servers process it only as {{cooperative-close}} describes, without
+the checks of {{voucher-verification}} that it exempts, without the
+balance check, and without charging or delivering metered service in
+response to it.
 
 1. **Voucher acceptance** (if a voucher is provided in the credential):
    - Verify signature and monotonicity per {{voucher-verification}}
@@ -1555,17 +1570,21 @@ persisted before the server observed the close request MUST still be
 delivered, since `spent`, and so the capture, already includes it.
 After the grace period the payer can `withdraw` at once, and service
 delivered then is paid only if the payee's `settle` lands first. To a
-request it does not serve for this reason, the server returns 402 with
-a fresh Challenge; the client can `topUp` to cancel the close request.
+request it does not serve because `closeRequestedAt` is non-zero, the
+server returns 402 with a fresh Challenge; the client can `topUp` to
+cancel the close request. To a request it does not serve because
+`closing` is true, the server returns 410 with problem type
+`channel-finalized` and no Challenge, and refuses every later voucher
+and `topUp` on the channel the same way, since no payment can restart
+delivery on it; the client opens a new channel instead.
 Delivery MAY resume after a `topUp` cancels the close request, once
 the block holding the cancellation is final, unless the server has
 already started a close (see
 {{cooperative-close}}). On
 observing a close request, servers SHOULD, within the grace period,
-close with the lowest accepted voucher whose `cumulativeAmount` is at
-least `max(spent, settledOnChain)`, or the highest when none is (see
-{{cooperative-close}}). A voucher below `settledOnChain` reverts on
-chain.
+close with the voucher and capture amount that {{cooperative-close}}
+requires for the channel's version. A voucher below `settledOnChain`
+reverts on chain.
 
 The guard reads the server's `closeRequestedAt`, so servers MUST keep
 it current: they MUST follow the escrow's `CloseRequested` and
@@ -1759,7 +1778,11 @@ captureAmount = max(spent, settledOnChain)
 ~~~
 
 and `captureAmount` MUST be less than or equal to both the close voucher
-`cumulativeAmount` and the on-chain `deposit`.
+`cumulativeAmount` and the on-chain `deposit`. When
+`max(spent, settledOnChain)` exceeds every voucher the server holds,
+which happens only when `spent` overruns the highest voucher, a v2
+server closes with its highest accepted voucher and sets
+`captureAmount` to that voucher's `cumulativeAmount`.
 
 A v1 `close()` has no capture amount and captures the full
 `cumulativeAmount` of the voucher it is given. For v1, the bound holds
@@ -1782,13 +1805,14 @@ amounts the client signed. The close voucher is exempt from the
 monotonicity check and the pending close request check in
 {{voucher-verification}}, since a close is what the payee does during
 a forced close: it MAY be lower than `highestVoucherAmount`, and
-servers MUST accept it when it is at least
-`max(spent, settledOnChain)` and at most the deposit. Accepting it
+servers MUST accept it when its `cumulativeAmount` is at least
+`max(spent, settledOnChain)`, at most the deposit, and above the
+disclosed amount (see {{voucher-disclosure}}), and MUST refuse it
+otherwise. Accepting it
 changes neither `acceptedCumulative` nor `highestVoucherAmount`,
-and the server keeps its highest voucher. Its
-`cumulativeAmount` MUST also exceed the disclosed amount (see
-{{voucher-disclosure}}): every voucher the server has broadcast is
-public, so without this check anyone could replay one to close the
+and the server keeps its highest voucher. The disclosure condition
+matters because every voucher the server has broadcast is
+public, so without it anyone could replay one to close the
 channel. Servers MUST refuse such a close voucher, even when they
 hold a voucher of their own that could close the channel, since the
 request is not authenticated. This check applies to a close voucher
@@ -1968,8 +1992,13 @@ it, so that it survives a crash. Servers therefore MUST NOT accept a
 voucher whose `cumulativeAmount` is at or below the disclosed amount,
 either to serve a request (see
 {{voucher-verification}}) or to close the channel (see
-{{cooperative-close}}). Servers settle only consumed amounts while the
-channel is open (see {{settlement-timing}}), so this refusal never
+{{cooperative-close}}). While the server has broadcast no voucher for
+the channel and `settledOnChain` is zero, nothing is disclosed and
+this rule refuses no voucher: neither the zero initial voucher of a
+new channel's `open` nor a zero close voucher before any settle,
+since `settle` never carries a zero voucher.
+Servers settle only consumed amounts while the channel is open (see
+{{settlement-timing}}), so this refusal never
 strands a payer's unspent balance. A voucher above
 `settledOnChain` has been sent only to the payee; clients MUST send
 vouchers to the payee only over TLS. A disclosed voucher never moves
