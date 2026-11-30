@@ -469,8 +469,11 @@ def short_name(path: Path) -> str:
 
 # A fenced code block's opening or closing line (kramdown: three or more ~ or `).
 FENCE = re.compile(r"^(~{3,}|`{3,})")
+# Whitespace as kramdown reads it (Ruby's ASCII-only \s): a no-break or other Unicode space
+# is text to kramdown, so a line of them isn't blank and indents nothing.
+BLANK = " \t\r\n\f\v"
 # A line holding only an IAL, which applies to the block above it.
-IAL_LINE = re.compile(r"^\s*\{:[^}]*\}\s*$")
+IAL_LINE = re.compile(r"^[ \t]*\{:[^}]*\}[ \t]*$")
 
 
 def mixed_indent(raw: str) -> bool:
@@ -532,7 +535,7 @@ def kramdown_comment_lines(lines: list[str], code: Collection[int] = ()) -> set[
     opener = (0, 0)
     fence = ""
     for number, line in enumerate(lines, start=1):
-        stripped = line.strip()
+        stripped = line.strip(BLANK)
         depth, indent, rest = container(line)
         if opened is None:
             marker = FENCE.match(stripped)
@@ -583,6 +586,21 @@ def comment_spans(text: str) -> list[tuple[int, int]]:
         spans.append((start, end + 3))
         pos = end + 3
     return spans
+
+
+# The quote markers and indentation that start a line, which kramdown strips from a quoted
+# or list item comment's lines.
+LINE_PREFIX = re.compile(r"^[ \t]*(?:>[ \t]*)*", re.MULTILINE)
+
+
+def comment_key(text: str) -> str:
+    """A comment's text as both the source and kramdown-rfc's XML hold it, for comparing.
+
+    Code spans go, as they do from the source before its comments are found, and so do
+    each line's quote markers and indentation; whitespace is collapsed.
+    """
+    lines = (strip_code_spans(line) for line in LINE_PREFIX.sub("", text).split("\n"))
+    return collapse(" ".join(lines))
 
 
 def ial_bodies(line: str) -> list[str]:
@@ -636,6 +654,27 @@ def ial_ids(body: str) -> list[str]:
 
 
 @functools.lru_cache(maxsize=None)
+def without_xrefs(line: str) -> str:
+    """A line with each kramdown-rfc cross-reference ({{id}}) blanked, its length kept.
+
+    {{req-x-001}} cites a requirement and sets no anchor, so its braces are no IAL's.
+    """
+    if "{{" not in line:
+        return line
+    out: list[str] = []
+    pos = 0
+    while (start := line.find("{{", pos)) >= 0:
+        end = line.find("}}", start + 2)
+        if end < 0:
+            break
+        out.append(line[pos:start])
+        out.append(" " * (end + 2 - start))
+        pos = end + 2
+    out.append(line[pos:])
+    return "".join(out)
+
+
+@functools.lru_cache(maxsize=None)
 def brace_positions(line: str) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """The positions of every { and every } in a line, in order.
 
@@ -673,9 +712,11 @@ def in_braces(line: str, text: str) -> bool:
     A requirement ID is looked up in braced_ids, so the whole ID must match, not a prefix
     of a longer one. Other text is found mention by mention, each looking up the last {
     and } before it by binary search, so a run of unclosed braces stays near linear.
+    A cross-reference ({{id}}) is no IAL, so text inside one doesn't count.
     """
     if "{" not in line:
         return False
+    line = without_xrefs(line)
     if SOURCE_ID.fullmatch(text):
         return text in braced_ids(line)
     opens, closes = brace_positions(line)
@@ -777,9 +818,15 @@ def lint_file(path: Path) -> Report:
     # spans go first, as kramdown reads a line left to right: a <!-- in a code span is code,
     # and pairing it with a later --> would hide the IALs in between.
     joined = "\n".join(strip_code_spans(line) for line in lines)
+    # Only comments kramdown kept as comments count. It renders some <!-- as text (such as
+    # an unclosed one in a list item, which it parses on its own), and pairing that here with
+    # a later --> would hide the IALs in between.
+    kept = {comment_key(xml[begin + 4 : finish - 3]) for begin, finish in comment_spans(xml)}
     parts: list[str] = []
     pos = 0
     for begin, finish in comment_spans(joined):
+        if comment_key(joined[begin + 4 : finish - 3]) not in kept:
+            continue
         parts.append(joined[pos:begin])
         parts.append(re.sub(r"[^\n]", " ", joined[begin:finish]))
         pos = finish
@@ -876,7 +923,7 @@ def lint_file(path: Path) -> Report:
     # constant time rather than by rescanning it for each ID.
     blank_before = [0]
     for line in lines:
-        blank_before.append(blank_before[-1] + (not line.strip()))
+        blank_before.append(blank_before[-1] + (not line.strip(BLANK)))
     # IDs that anchor a text block. Such an ID written again on another block, which then
     # set an ID of its own, is still an anchor (of the first block) but is lost on the second.
     anchored_by = {item.anchor for item in texts if item.anchor}

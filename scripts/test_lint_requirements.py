@@ -4,6 +4,7 @@ from pathlib import Path
 
 from lint_requirements import (
     IAL_BODY,
+    IAL_LINE,
     ROOT,
     annotation,
     comment_spans,
@@ -15,6 +16,7 @@ from lint_requirements import (
     mixed_indent,
     short_name,
     strip_code_spans,
+    without_xrefs,
 )
 
 
@@ -1157,3 +1159,45 @@ def test_in_braces_stays_linear_when_many_lines_share_ids():
         for line in lines:
             assert in_braces(line, i)
     assert time.monotonic() - start < 2
+
+
+def test_cross_reference_to_a_requirement_is_not_its_id(tmp_path):
+    # {{req-...}} cites a rule; it sets no anchor, on a paragraph's first or a later line.
+    report = lint_body(
+        tmp_path,
+        "A rule MUST hold.",
+        "{: #req-test-charge-001}",
+        "",
+        "Another rule MUST hold, see",
+        "{{req-test-charge-001}} for why.",
+        "{: #req-test-charge-002}",
+        "",
+        "{{req-test-charge-001}} says a third MUST hold.",
+        "{: #req-test-charge-003}",
+    )
+    assert report.tagged == 3 and report.untagged == [] and report.errors == []
+
+
+def test_without_xrefs_blanks_only_cross_references():
+    assert without_xrefs("See {{req-x-001}} and {: #req-x-002}") == "See " + " " * 13 + " and {: #req-x-002}"
+    assert without_xrefs("{{open") == "{{open" and without_xrefs("{: #a}") == "{: #a}"
+    assert not in_braces("See {{req-x-001}}.", "req-x-001") and in_braces("{: #req-x-001}", "req-x-001")
+
+
+def test_comment_opener_rendered_as_text_hides_no_dropped_id(tmp_path):
+    # kramdown renders an inline <!-- with no --> in its own paragraph or list item as text,
+    # so it pairs with no later -->, and the ID shown as code stays checked where misused.
+    for opener in ("Write `{: #req-test-charge-001}` or <!-- in prose.", "- Write `{: #req-test-charge-001}` or <!-- here"):
+        report = lint_body(
+            tmp_path, opener, "", "A MUST b.", "{: #req-test-charge-001}", "{: #req-test-charge-002}", "", "End -->."
+        )
+        assert any("req-test-charge-001" in e for e in report.errors), (opener, report.errors)
+
+
+def test_unicode_spaces_are_text_as_kramdown_reads_them(tmp_path):
+    # A line of no-break spaces isn't blank to kramdown: the paragraph goes on, and both IALs
+    # after it are the paragraph's, so the first ID is lost to the second.
+    report = lint_body(tmp_path, "A MUST b.", "\u00a0", "{: #req-test-charge-001}", "{: #req-test-charge-002}")
+    assert any("more than one requirement ID" in e for e in report.errors), report.errors
+    assert not any("not directly after" in e for e in report.errors), report.errors
+    assert IAL_LINE.match("  {: #x}") and not IAL_LINE.match("\u00a0{: #x}")
