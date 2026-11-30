@@ -910,6 +910,9 @@ refundStatus
   could not be routed), or "skipped" (refundSats was zero, no payment
   attempted). Omitted for non-close actions.
 
+On a close receipt, the top-level status reports that the close action
+was verified; refundStatus reports the outcome of the refund.
+
 ## Streaming Receipt Event
 
 For streaming responses, the Payment-Receipt header is attached at
@@ -1297,7 +1300,16 @@ Schema draft version is required or assumed.
     "method":    { "type": "string", "const": "lightning" },
     "reference": { "type": "string" },
     "status":    { "type": "string", "const": "success" },
-    "timestamp": { "type": "string", "format": "date-time" }
+    "timestamp": { "type": "string", "format": "date-time" },
+    "refundSats": { "type": "integer", "minimum": 0 },
+    "refundStatus": {
+      "type": "string",
+      "enum": ["succeeded", "failed", "skipped"]
+    }
+  },
+  "dependentRequired": {
+    "refundSats": ["refundStatus"],
+    "refundStatus": ["refundSats"]
   }
 }
 ~~~
