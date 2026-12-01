@@ -84,6 +84,9 @@ Open questions for the drafts, not fixed here:
 - Encodings: base64url, JCS, field syntax, HMAC computation, `Accept-Payment`, caching and TLS.
   The conformance vectors in `tempoxyz/mpp-tools` cover those.
 - More than one split, and transactions of more than two transfers.
+- Tempo fee sponsorship beyond when hash Credentials are allowed and whether a sponsor's
+  fee balance covers its Challenges: the fee-payer signature and fee-token fields are
+  encodings for the test vectors.
 - Liveness: that a charged payer is eventually served or refunded.
 
 `formal/check.sh` ends with how many of each modelled draft's requirement IDs the models cite.

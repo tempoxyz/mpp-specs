@@ -31,13 +31,14 @@ ASSUME Variant \in {"spec", "no-idempotency-key", "client-routing",
 \* The server validates its Connect parameters before it creates the
 \* PaymentIntent: application_fee_amount and transfer_data[amount] no more
 \* than the amount, and transfer_data[destination] present and an account
-\* the server may use (req-stripe-charge-015, req-stripe-charge-016,
+\* the server may use for this Challenge's merchant (req-stripe-charge-015, req-stripe-charge-016,
 \* req-stripe-charge-017, req-stripe-charge-018, req-stripe-charge-019).
 ConnectValid(c) ==
     /\ Variant = "no-fee-check" \/ ConfigFee[c] <= Amount[c]
     /\ \/ ~ConfigTransfer[c].present
        \/ /\ Variant = "no-destination-check"
-             \/ ConfigTransfer[c].dest \in Authorized
+             \/ /\ ConfigTransfer[c].dest \in Authorized
+                /\ ConfigTransfer[c].dest = ConfigDest[c]
           /\ Variant = "no-transfer-amount-check"
              \/ ConfigTransfer[c].amount <= Amount[c]
 
@@ -181,6 +182,7 @@ ConnectParamsValid ==
         /\ pi.fee <= Amount[pi.c]
         /\ \/ ~pi.transfer.present
            \/ /\ pi.transfer.dest \in Authorized
+              /\ pi.transfer.dest = ConfigDest[pi.c]
               /\ pi.transfer.amount <= Amount[pi.c]
 
 \* A payer who was charged is never refused for that Credential
