@@ -1,0 +1,54 @@
+name: Formal models
+
+on:
+  pull_request:
+    paths:
+      - "formal/**"
+      - "specs/requirements.lock"
+      - ".github/workflows/formal.yml"
+  push:
+    branches: [main]
+    paths:
+      - "formal/**"
+      - "specs/requirements.lock"
+      - ".github/workflows/formal.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: formal-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tlc:
+    name: Model check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Secure runner
+        uses: tempoxyz/gh-actions/actions/secure-runner@35019557465e3c38ee3468be171771fd73577584 # 2026-10-20T06-22-38Z-35019557
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # everystate, a TLC-compatible model checker, pinned by release and checksum. Its npm
+      # tarball ships a native binary per platform; this runs the Linux one directly.
+      - name: Install everystate
+        env:
+          EVERYSTATE_VERSION: 0.4.5
+          EVERYSTATE_SHA256: c401252e9e7b5f50be7cfd80586782702ca45f4eed86f21dd6eb5e3f8d947438
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/everystate.tgz" "https://registry.npmjs.org/everystate/-/everystate-${EVERYSTATE_VERSION}.tgz"
+          echo "${EVERYSTATE_SHA256}  $RUNNER_TEMP/everystate.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/everystate.tgz" -C "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/package/native/linux-x64/everystate"
+
+      - name: Check models
+        env:
+          EVERYSTATE: ${{ runner.temp }}/package/native/linux-x64/everystate
+        run: bash formal/check.sh

@@ -8,6 +8,7 @@ The IETF Internet-Drafts that define the Machine Payments Protocol: the `Payment
 make docker-build   # build the ietf-spec-tools image (kramdown-rfc, xml2rfc, rfclint, pytest); once, and after Dockerfile changes
 make lint           # frontmatter, JSON examples, external section refs, encoded examples, problem types, requirement IDs (warn only), requirement ID ledger
 make test           # pytest over scripts/ (scripts/test_*.py)
+make formal         # model-check the TLA+ models in formal/ with everystate (formal/README.md)
 make check          # build every draft to XML/HTML/TXT/PDF in artifacts/, then rfclint the XML
 make build          # build only (scripts/gen.sh in Docker)
 make site           # build, generate the index and problem pages, serve them locally
@@ -24,6 +25,7 @@ CI (`pr-check.yml`) runs the same steps inside the Docker image. Run one script 
 - `specs/extensions/`: optional extensions (`draft-payment-discovery-NN.md`) and `transports/` (MCP).
 - `examples/`: templates for new intents, methods and extensions, with the required sections per track (`examples/README.md`).
 - `scripts/`: `gen.sh` (Markdown → XML → HTML/TXT/PDF), `check.sh`, the `lint_*.py` linters and their `test_*.py`, `bump_and_rename.sh`, `gen_index.py` and `gen_problems.py` for the site, `serve.py`.
+- `formal/`: TLA+ models of the core, charge intent, Tempo charge and Stripe charge drafts, checked by everystate in `formal.yml` (`formal/README.md`). Each invariant cites the requirement IDs it checks, and `formal/check.sh` fails on an ID that is not active in `specs/requirements.lock`. When you change a rule a model cites, update the model in the same PR.
 - `pages/templates/`: HTML templates for the paymentauth.org index and `/problems/` pages.
 - `artifacts/`: generated output (gitignored).
 - `.agents/skills/reviewing-ietf-drafts/`: agent skill for reviewing drafts for RFC style, clarity and publication readiness; load it when reviewing or editing a draft. `./scripts/install-skills.sh` installs it globally.
