@@ -174,16 +174,19 @@ Expire(c) ==
     /\ UNCHANGED <<onchain, pending, submitted, late, record, used,
                    countedFor, settles, mode>>
 
-\* Unexpired Challenges at realm r that transfer l could pay, settled or
-\* not: an entry lasts until the Challenge it was counted for expires, and
-\* as long as any Challenge with the same memo can be accepted
-\* (req-tempo-charge-061).
-Unexpired(r, l) ==
-    {c \in Challenges : Realm[c] = r /\ c \notin expired /\ CouldCount(c, l)}
+\* Realm r must keep transfer l's entry until the Challenge it was counted
+\* for expires, and, for a methodDetails.memo reused across Challenges, as
+\* long as any Challenge with that memo can be accepted
+\* (req-tempo-charge-061). Nothing longer: a server may evict after that.
+MustKeep(r, l) ==
+    \/ \E c \in countedFor[l] : Realm[c] = r /\ c \notin expired
+    \/ \E c \in Challenges :
+         /\ Realm[c] = r /\ HasFixedMemo(c) /\ Accepting(c)
+         /\ CouldCount(c, l)
 
 Evict(r, l) ==
     /\ l \in record[r]
-    /\ Unexpired(r, l) = {}
+    /\ ~MustKeep(r, l)
     /\ record' = [record EXCEPT ![r] = @ \ {l}]
     /\ UNCHANGED <<onchain, pending, submitted, late, used, expired,
                    countedFor, settles, mode>>
@@ -232,12 +235,11 @@ CountedCarriesExpectedMemo ==
         /\ CouldCount(c, l)
         /\ mode[c] = "hash" => Memo[l] = c
 
-\* A counted transfer stays in its realm's record while an unexpired
-\* Challenge there could count it (req-tempo-charge-056,
-\* req-tempo-charge-061).
-RecordedWhileUnexpired ==
+\* A counted transfer stays in its realm's record for as long as the draft
+\* requires (req-tempo-charge-056, req-tempo-charge-061).
+RecordedWhileRequired ==
     \A l \in Logs : \A c \in countedFor[l] :
-        Unexpired(Realm[c], l) # {} => l \in record[Realm[c]]
+        MustKeep(Realm[c], l) => l \in record[Realm[c]]
 
 (***************************************************************************)
 (* Witnesses: each must be violated.                                       *)

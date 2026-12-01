@@ -45,6 +45,12 @@ Open questions for the drafts, not fixed here:
   memo, both send it, and both settle on their broadcast-pending records
   (`req-tempo-charge-054`, `req-tempo-charge-055`). An attribution memo on pull transfers, or one
   record per recipient, closes it.
+- **One record can count a plain transfer twice after eviction**
+  (`tempo-charge/MC_finding_evict_race.cfg`). An entry may go once the Challenge it paid expires
+  (`req-tempo-charge-061`). A second Challenge at the same realm that passed the pre-broadcast
+  check before the transaction landed can then settle the same transfer on its pending record
+  (`req-tempo-charge-055`). Keeping entries until every pending record for the transaction is
+  gone, or the same attribution-memo fix, closes it.
 - **A `methodDetails.memo` can collide with an attribution memo**
   (`tempo-charge/MC_finding_memo_collision.cfg`). Nothing stops a request's memo from being in
   attribution format. One that matches another realm's Challenge lets a pull settlement be
