@@ -1,9 +1,9 @@
 # Formal models
 
 TLA+ models of the core scheme and the charge drafts, checked with
-[everystate](https://github.com/mattzcarey/everystate), a TLC-compatible model checker. Each model is the
-servers a draft requires, facing any request a client can build, honest or not. Each invariant
-names the requirement IDs it checks (`specs/requirements.lock`).
+[everystate](https://github.com/mattzcarey/everystate), a TLC-compatible model checker. Each
+model is the servers a draft requires, facing any request a client can build, honest or not.
+Each invariant names the requirement IDs it checks (`specs/requirements.lock`).
 
 | Model | Drafts | Checks |
 | --- | --- | --- |
@@ -29,9 +29,10 @@ the ledger. All configs take about ten seconds. TLC reads the same files: run
 Each model directory has an `MC.tla` with the finite instance and one `MC*.cfg` per check:
 
 - **No `expect` line:** every listed invariant holds in every reachable state.
-- **`\* expect: <Invariant>`:** the checker must report that invariant violated. Witnesses (`MC_witness_*`)
-  show the behavior the invariants constrain is reachable, so they don't hold vacuously. Broken
-  variants (the `Variant` constant) drop one rule and show the property it carries fails without it.
+- **`\* expect: <Invariant>`:** the checker must report that invariant violated. Witnesses
+  (`MC_witness_*`) show the behavior the invariants constrain is reachable, so they don't hold
+  vacuously. Broken variants (the `Variant` constant) drop one rule and show the property it
+  carries fails without it.
   Findings (`MC_finding_*`) are gaps in the drafts as written.
 
 ## Findings
