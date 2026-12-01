@@ -15,15 +15,23 @@ CONSTANTS
     Variant       \* "spec", or a server that breaks one rule
 
 ASSUME Variant \in {"spec", "independent", "no-currency-check", "no-split-bound",
-                    "no-split-memo-check", "no-primary-memo-check"}
+                    "no-split-memo-check", "no-primary-memo-check",
+                    "prestandard-as-plain", "client-no-memo"}
 
 \* P is the primary recipient and S another. "cur" is the request's
 \* currency. Memos: "attr" is the attribution memo for this Challenge,
-\* "foreign" one for another Challenge, "m" a memo not in attribution
-\* format that a request can set, "none" no memo.
+\* "foreign" one for another Challenge, "prestandard" an obsolete version 1
+\* memo whose last segment matches no Challenge, "m" a memo not in
+\* attribution format that a request can set, "none" no memo.
 Recipients == {"P", "S"}
 Currencies == {"cur", "other"}
-MemoValues == {"none", "attr", "foreign", "m"}
+MemoValues == {"none", "attr", "foreign", "prestandard", "m"}
+
+\* A memo in attribution format that matches another Challenge. A
+\* pre-standard memo is one (req-tempo-charge-046); "prestandard-as-plain"
+\* treats it as a memo not in attribution format.
+OtherAttribution(m) ==
+    m = "foreign" \/ (m = "prestandard" /\ Variant # "prestandard-as-plain")
 
 Transfers == [to: Recipients, amt: SplitAmounts, cur: Currencies, memo: MemoValues]
 \* Transactions of up to two transfers, in every order.
@@ -63,7 +71,7 @@ PrimaryIdx(r, tx, mode) ==
         /\ IF r.memo # "none"
            THEN Variant = "no-primary-memo-check" \/ tx[i].memo = r.memo
            ELSE IF mode = "hash" THEN tx[i].memo = "attr"
-           ELSE tx[i].memo # "foreign"}
+           ELSE ~OtherAttribution(tx[i].memo)}
 
 \* Indexes of transfers that count toward the split: to its recipient, in
 \* the currency, with its memo exactly, else anything but a foreign
@@ -74,13 +82,13 @@ SplitIdx(r, tx) ==
             /\ tx[i].to = r.splits[1].to /\ CurOk(tx[i])
             /\ IF r.splits[1].memo # "none"
                THEN Variant = "no-split-memo-check" \/ tx[i].memo = r.splits[1].memo
-               ELSE tx[i].memo # "foreign"}
+               ELSE ~OtherAttribution(tx[i].memo)}
 
 \* Pull rejects a primary-recipient transfer with a foreign attribution
 \* memo when the request sets no memo (req-tempo-charge-050).
 ForeignPrimary(r, tx, mode) ==
     /\ mode = "transaction" /\ r.memo = "none"
-    /\ \E i \in DOMAIN tx : tx[i].to = "P" /\ tx[i].memo = "foreign"
+    /\ \E i \in DOMAIN tx : tx[i].to = "P" /\ OtherAttribution(tx[i].memo)
 
 \* The server accepts when the counted transfers pay the remainder and the
 \* split, in any order (req-tempo-charge-012, req-tempo-charge-017,
@@ -119,6 +127,20 @@ Owed(p) ==
 
 Reverse(s) == [i \in DOMAIN s |-> s[Len(s) + 1 - i]]
 
+\* The transaction an honest client builds: the remainder to the primary
+\* recipient with methodDetails.memo, else the Challenge's attribution memo
+\* (req-tempo-charge-003, req-tempo-charge-048, req-tempo-charge-052), and
+\* each split with its memo (req-tempo-charge-014). "client-no-memo" sends
+\* the primary transfer without one.
+ClientTx(r) ==
+    LET primary == [to |-> "P", amt |-> Remainder(r), cur |-> "cur",
+                    memo |-> IF r.memo # "none" THEN r.memo
+                             ELSE IF Variant = "client-no-memo" THEN "none"
+                             ELSE "attr"]
+    IN IF r.splits = <<>> THEN <<primary>>
+       ELSE <<primary, [to |-> r.splits[1].to, amt |-> r.splits[1].amt,
+                        cur |-> "cur", memo |-> r.splits[1].memo]>>
+
 (***************************************************************************)
 (* Invariants                                                              *)
 (***************************************************************************)
@@ -152,6 +174,19 @@ MemosPaid ==
         /\ req.memo # "none" => Paid("P", req.memo) >= Remainder(req)
         /\ (req.splits # <<>> /\ req.splits[1].memo # "none")
                => Paid(req.splits[1].to, req.splits[1].memo) >= SplitTotal(req)
+
+\* A primary-recipient transfer with a pre-standard memo never pays a pull
+\* Credential when the request sets no memo (req-tempo-charge-046,
+\* req-tempo-charge-050).
+NoPrestandardPull ==
+    (Accept(req, tx, mode) /\ mode = "transaction" /\ req.memo = "none")
+        => \A i \in DOMAIN tx : ~(tx[i].to = "P" /\ tx[i].memo = "prestandard")
+
+\* What an honest client builds is accepted, in every mode the request
+\* allows (req-tempo-charge-003, req-tempo-charge-014,
+\* req-tempo-charge-048, req-tempo-charge-052).
+HonestPaymentAccepted ==
+    (mode = "transaction" \/ req.memo = "none") => Accept(req, ClientTx(req), mode)
 
 (***************************************************************************)
 (* Witnesses: each must be violated.                                       *)

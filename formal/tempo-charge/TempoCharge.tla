@@ -141,8 +141,8 @@ Count(c, L, m) ==
 
 \* Settle a transaction Credential whose transaction is onchain, on the
 \* server's own pending record for it (req-tempo-charge-055). Its transfers
-\* must not be in the record, and go into it before the Receipt
-\* (req-tempo-charge-056, req-tempo-charge-059, req-tempo-charge-060).
+\* must not be in the record, and go into it before the Receipt, which only
+\* a settlement returns (req-tempo-charge-038, req-tempo-charge-056, req-tempo-charge-059, req-tempo-charge-060).
 PullSettle(c, tx) ==
     LET L == PullCounts(c, tx) IN
     /\ <<c, tx>> \in pending[Realm[c]]
