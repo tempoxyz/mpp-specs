@@ -48,4 +48,11 @@ for id in $(grep -oh 'req-[a-z-]*-[0-9]\{3\}' */*.tla */*.cfg | sort -u); do
   fi
 done
 
+# How much of each modelled draft the models cite, so gaps stay visible.
+for draft in core intent-charge tempo-charge stripe-charge; do
+  cited=$(grep -oh "req-$draft-[0-9]\{3\}" */*.tla | sort -u | wc -l)
+  total=$(grep -c "^req-$draft-[0-9]\{3\} active " "$lock")
+  echo "COVERAGE req-$draft: $cited of $total requirement IDs cited"
+done
+
 exit "$status"

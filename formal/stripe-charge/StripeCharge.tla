@@ -14,13 +14,30 @@ CONSTANTS
     Accounts,      \* Stripe Connect accounts
     Authorized,    \* the connected accounts the server may route to
     ConfigDest,    \* [Challenges -> Authorized]: routing from server config
+    Amount,        \* [Challenges -> Nat]: the PaymentIntent amount
+    ConfigFee,     \* [Challenges -> Nat]: application_fee_amount from config
+    ConfigTransfer, \* [Challenges -> transfer_data from config]:
+                   \* [present, amount, dest |-> an account or "none"]
     RetryNewSpt,   \* a client may retry a Challenge with a new SPT
     Variant        \* "spec", or a server that breaks one rule
 
 ASSUME Authorized \subseteq Accounts
 ASSUME \A c \in Challenges : ConfigDest[c] \in Authorized
 ASSUME RetryNewSpt \in BOOLEAN
-ASSUME Variant \in {"spec", "no-idempotency-key", "client-routing"}
+ASSUME Variant \in {"spec", "no-idempotency-key", "client-routing",
+                    "no-connect-validation"}
+
+\* The server validates its Connect parameters before it creates the
+\* PaymentIntent: application_fee_amount and transfer_data[amount] no more
+\* than the amount, and transfer_data[destination] present and an account
+\* the server may use (req-stripe-charge-015, req-stripe-charge-016,
+\* req-stripe-charge-017, req-stripe-charge-018, req-stripe-charge-019).
+ConnectValid(c) ==
+    \/ Variant = "no-connect-validation"
+    \/ /\ ConfigFee[c] <= Amount[c]
+       /\ \/ ~ConfigTransfer[c].present
+          \/ /\ ConfigTransfer[c].dest \in Authorized
+             /\ ConfigTransfer[c].amount <= Amount[c]
 
 VARIABLES
     used,      \* Challenges the server settled
@@ -70,7 +87,7 @@ Send(c, spt, dest, crash) ==
             /\ UNCHANGED <<used, pis, sptUsed, stored, crashed>>
        \* The Challenge's id and expiry are checked before the SPT is used
        \* (req-stripe-charge-003, req-stripe-charge-004, req-stripe-charge-005).
-       ELSE IF c \in used \/ c \in expired
+       ELSE IF c \in used \/ c \in expired \/ ~ConnectValid(c)
        THEN /\ Answer(402, FALSE, c, spt)
             /\ UNCHANGED <<used, pis, sptUsed, stored, crashed>>
        ELSE
@@ -80,7 +97,8 @@ Send(c, spt, dest, crash) ==
          \E outcome \in {"succeeded", "declined"} :
            LET new == [key |-> k, c |-> c, spt |-> spt, status |-> outcome,
                        dest |-> IF Variant = "client-routing" THEN dest
-                                ELSE ConfigDest[c]]
+                                ELSE ConfigDest[c],
+                       fee |-> ConfigFee[c], transfer |-> ConfigTransfer[c]]
                \* Stripe returns the PaymentIntent an idempotency key already
                \* created, refuses a used SPT, or creates a PaymentIntent with
                \* confirm: true (req-stripe-charge-006, req-stripe-charge-013).
@@ -153,6 +171,16 @@ ReceiptOnlyWhenCharged ==
 RoutingFromServer ==
     \A pi \in pis : pi.dest = ConfigDest[pi.c] /\ pi.dest \in Authorized
 
+\* Every PaymentIntent's Connect parameters are within bounds
+\* (req-stripe-charge-015, req-stripe-charge-016, req-stripe-charge-017,
+\* req-stripe-charge-018, req-stripe-charge-019).
+ConnectParamsValid ==
+    \A pi \in pis :
+        /\ pi.fee <= Amount[pi.c]
+        /\ \/ ~pi.transfer.present
+           \/ /\ pi.transfer.dest \in Authorized
+              /\ pi.transfer.amount <= Amount[pi.c]
+
 \* A payer who was charged is never refused for that Credential
 \* (req-stripe-charge-008, req-core-076).
 ChargedNotRefused ==
@@ -164,6 +192,10 @@ ChargedNotRefused ==
 
 \* A Credential settles.
 NeverSettles == used = {}
+
+\* A PaymentIntent with a platform fee and a transfer succeeds.
+NoConnectCharge ==
+    ~\E pi \in pis : pi.status = "succeeded" /\ pi.fee > 0 /\ pi.transfer.present
 
 \* A retry after a crash settles: Stripe returns the PaymentIntent the
 \* first call created, and the payer is charged once.

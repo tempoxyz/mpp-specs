@@ -9,7 +9,9 @@ Each invariant names the requirement IDs it checks (`specs/requirements.lock`).
 | --- | --- | --- |
 | [`core/PaymentAuth.tla`](core/PaymentAuth.tla) | `draft-httpauth-payment-01`, `draft-payment-intent-charge-00` | Single use under concurrent requests, Challenge binding and expiry, other authentication before payment, no effects without payment, Receipts only on success, 401 and 404 consume nothing |
 | [`tempo-charge/TempoCharge.tla`](tempo-charge/TempoCharge.tla) | `draft-tempo-charge-00` | No transfer pays twice across modes, realms and instances with their own records; when hash Credentials are allowed; memos per mode; broadcast-pending retries; record lifetime |
-| [`stripe-charge/StripeCharge.tla`](stripe-charge/StripeCharge.tla) | `draft-stripe-charge-00` | One charge per Challenge, Receipts only for a succeeded PaymentIntent, recovery after a crash through the idempotency key, Connect routing from server configuration |
+| [`tempo-payment/TempoPayment.tla`](tempo-payment/TempoPayment.tla) | `draft-tempo-charge-00` | Every request and every transaction of up to two transfers, in both orders: amounts, splits, currency and memos pay every recipient in full, the primary recipient always gets something, order doesn't matter |
+| [`tempo-proof/TempoProof.tla`](tempo-proof/TempoProof.tla) | `draft-tempo-charge-00` | Zero-amount proof Credentials: no replay across Challenges, realms, accounts, chains or legacy versions, no forgery, access keys only for their accounts, proofs only for zero amounts |
+| [`stripe-charge/StripeCharge.tla`](stripe-charge/StripeCharge.tla) | `draft-stripe-charge-00` | One charge per Challenge, Receipts only for a succeeded PaymentIntent, recovery after a crash through the idempotency key, Connect routing from server configuration, Connect fee and transfer bounds |
 
 Session isn't modelled yet: its draft has no requirement IDs.
 
@@ -38,6 +40,13 @@ Each model directory has an `MC.tla` with the finite instance and one `MC*.cfg` 
 ## Findings
 
 Open questions for the drafts, not fixed here:
+
+- **One transfer can pay both the primary amount and a split**
+  (`tempo-payment/MC_finding_shared_transfer.cfg`). The draft lists what the primary recipient
+  and each split recipient receive (`req-tempo-charge-013`, `req-tempo-charge-014`) but not that
+  a transfer counts toward one of them only. When a split pays the primary recipient, checking
+  each on its own accepts a single transfer for both, and the payer underpays. The passing model
+  counts each transfer once.
 
 - **Two records can count one plain transfer** (`tempo-charge/MC_finding_plain_race.cfg`). Two
   realms, or two instances that keep their own accepted-transfer records, that share a recipient
@@ -72,7 +81,7 @@ Open questions for the drafts, not fixed here:
 
 - Encodings: base64url, JCS, field syntax, HMAC computation, `Accept-Payment`, caching and TLS.
   The conformance vectors in `tempoxyz/mpp-tools` cover those.
-- Amounts and splits on Tempo: every transfer pays the full amount to the primary recipient, the
-  worst case for double counting. Zero-amount `type="proof"` Credentials, and fee sponsorship
-  beyond when hash Credentials are allowed.
-- Stripe Connect fee bounds (`req-stripe-charge-018`, `req-stripe-charge-019`).
+- More than one split, and transactions of more than two transfers.
+- Liveness: that a charged payer is eventually served or refunded.
+
+`formal/check.sh` ends with how many of each modelled draft's requirement IDs the models cite.
