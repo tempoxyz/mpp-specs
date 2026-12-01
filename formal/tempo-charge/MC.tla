@@ -1,21 +1,36 @@
 -------------------------------- MODULE MC ----------------------------------
-(* Two realms. At A: c1 takes attribution memos and allows push; cf sets a *)
-(* fixed memo and wrongly advertises push anyway. At B: c3 allows push; c2 *)
-(* sponsors fees (feePayer) and also advertises push.                      *)
-(* tx1 pays c3 and c2 by attribution memo; tx2 is a plain transfer; tx3    *)
-(* batches c1's and c3's transfers; tx4 carries the fixed memo.            *)
+(* Realm A has c1 (attribution memos, push) and cf (route memo, so no push, *)
+(* though it advertises push). Realm B has c3 (push) and c2 (feePayer, so  *)
+(* no push, though it advertises push). c1 and c3 share recipient R, as    *)
+(* two realms or two instances of one merchant can.                        *)
+(*                                                                         *)
+(* tx1: c3's attribution memo to R, and c2's to RB.                        *)
+(* tx2: a plain transfer, to RB ("base") or to R ("shared-plain").         *)
+(* tx3: c1's and c3's attribution memos to R, batched.                     *)
+(* tx4: cf's route memo to RF ("base"), or, in "memo-collision", cf's      *)
+(*      methodDetails.memo equals c3's attribution memo and pays R.        *)
 EXTENDS TempoCharge, TLC
 
-CONSTANTS A, B, c1, c2, c3, cf, tx1, tx2, tx3, tx4, l1, l2, l3, l4, l5, l6
+CONSTANTS A, B, R, RB, RF, c1, c2, c3, cf, tx1, tx2, tx3, tx4,
+          l1, l2, l3, l4, l5, l6, Case
+
+ASSUME Case \in {"base", "shared-plain", "memo-collision"}
 
 MCRealms == {A, B}
 MCChallenges == {c1, cf, c2, c3}
 MCRealm == (c1 :> A @@ cf :> A @@ c2 :> B @@ c3 :> B)
-MCFixedMemo == [c \in MCChallenges |-> c = cf]
+MCRecipients == {R, RB, RF}
+MCRecipient == (c1 :> R @@ c3 :> R @@ c2 :> RB
+                @@ cf :> (IF Case = "memo-collision" THEN R ELSE RF))
+MCFixedMemo == (c1 :> "none" @@ c2 :> "none" @@ c3 :> "none"
+                @@ cf :> (IF Case = "memo-collision" THEN c3 ELSE "route"))
 MCPush == [c \in MCChallenges |-> TRUE]
 MCFeePayer == [c \in MCChallenges |-> c = c2]
 MCTxs == {tx1, tx2, tx3, tx4}
 MCLogsOf == (tx1 :> {l1, l5} @@ tx2 :> {l2} @@ tx3 :> {l3, l4} @@ tx4 :> {l6})
+MCPaysTo == (l1 :> R @@ l5 :> RB @@ l3 :> R @@ l4 :> R
+             @@ l2 :> (IF Case = "shared-plain" THEN R ELSE RB)
+             @@ l6 :> (IF Case = "memo-collision" THEN R ELSE RF))
 MCMemo == (l1 :> c3 @@ l5 :> c2 @@ l2 :> "none" @@ l3 :> c1 @@ l4 :> c3
-           @@ l6 :> "fixed")
+           @@ l6 :> (IF Case = "memo-collision" THEN c3 ELSE "route"))
 =============================================================================

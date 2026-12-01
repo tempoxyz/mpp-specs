@@ -147,10 +147,11 @@ OneChargePerChallenge ==
 ReceiptOnlyWhenCharged ==
     last.receipt => last.status = 200 /\ Charged(last.c, last.spt)
 
-\* Settlement routes only to connected accounts from server configuration,
-\* never to one the client names (req-stripe-charge-011,
+\* Each PaymentIntent routes to the account the server configured for its
+\* Challenge, never to one the client names (req-stripe-charge-011,
 \* req-stripe-charge-016, req-stripe-charge-021).
-RoutingFromServer == \A pi \in pis : pi.dest \in Authorized
+RoutingFromServer ==
+    \A pi \in pis : pi.dest = ConfigDest[pi.c] /\ pi.dest \in Authorized
 
 \* A payer who was charged is never refused for that Credential
 \* (req-stripe-charge-008, req-core-076).

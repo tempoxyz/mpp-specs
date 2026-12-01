@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: formal-${{ github.event.number || github.ref }}
+  group: formal-${{ github.event.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -36,19 +36,19 @@ jobs:
         with:
           persist-credentials: false
 
-      # everystate, a TLC-compatible model checker, pinned by release and checksum. Its npm
-      # tarball ships a native binary per platform; this runs the Linux one directly.
+      # everystate, a TLC-compatible model checker: its Linux release binary, pinned by version
+      # and checksum.
       - name: Install everystate
         env:
-          EVERYSTATE_VERSION: 0.4.5
-          EVERYSTATE_SHA256: c401252e9e7b5f50be7cfd80586782702ca45f4eed86f21dd6eb5e3f8d947438
+          EVERYSTATE_VERSION: v0.4.5
+          EVERYSTATE_SHA256: 26efd4996b7a85a29fa0d5e09187f8ff89adf6f26c3566d345b4dfbcb502690a
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/everystate.tgz" "https://registry.npmjs.org/everystate/-/everystate-${EVERYSTATE_VERSION}.tgz"
-          echo "${EVERYSTATE_SHA256}  $RUNNER_TEMP/everystate.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/everystate.tgz" -C "$RUNNER_TEMP"
-          chmod +x "$RUNNER_TEMP/package/native/linux-x64/everystate"
+          curl -sSfL -o "$RUNNER_TEMP/everystate.tar.gz" "https://github.com/mattzcarey/everystate/releases/download/${EVERYSTATE_VERSION}/everystate-linux-x64.tar.gz"
+          echo "${EVERYSTATE_SHA256}  $RUNNER_TEMP/everystate.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/everystate.tar.gz" -C "$RUNNER_TEMP" everystate
+          chmod +x "$RUNNER_TEMP/everystate"
 
       - name: Check models
         env:
-          EVERYSTATE: ${{ runner.temp }}/package/native/linux-x64/everystate
+          EVERYSTATE: ${{ runner.temp }}/everystate
         run: bash formal/check.sh

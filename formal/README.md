@@ -8,7 +8,7 @@ Each invariant names the requirement IDs it checks (`specs/requirements.lock`).
 | Model | Drafts | Checks |
 | --- | --- | --- |
 | [`core/PaymentAuth.tla`](core/PaymentAuth.tla) | `draft-httpauth-payment-01`, `draft-payment-intent-charge-00` | Single use under concurrent requests, Challenge binding and expiry, other authentication before payment, no effects without payment, Receipts only on success, 401 and 404 consume nothing |
-| [`tempo-charge/TempoCharge.tla`](tempo-charge/TempoCharge.tla) | `draft-tempo-charge-00` | No transfer pays twice across modes and realms, when hash Credentials are allowed, memos per mode, broadcast-pending retries, record lifetime |
+| [`tempo-charge/TempoCharge.tla`](tempo-charge/TempoCharge.tla) | `draft-tempo-charge-00` | No transfer pays twice across modes, realms and instances with their own records; when hash Credentials are allowed; memos per mode; broadcast-pending retries; record lifetime |
 | [`stripe-charge/StripeCharge.tla`](stripe-charge/StripeCharge.tla) | `draft-stripe-charge-00` | One charge per Challenge, Receipts only for a succeeded PaymentIntent, recovery after a crash through the idempotency key, Connect routing from server configuration |
 
 Session isn't modelled yet: its draft has no requirement IDs.
@@ -37,7 +37,18 @@ Each model directory has an `MC.tla` with the finite instance and one `MC*.cfg` 
 
 ## Findings
 
-Both are in `draft-stripe-charge-00` and are open questions for the draft, not fixed here:
+Open questions for the drafts, not fixed here:
+
+- **Two records can count one plain transfer** (`tempo-charge/MC_finding_plain_race.cfg`). Two
+  realms, or two instances that keep their own accepted-transfer records, that share a recipient
+  both pass the pre-broadcast check for one pull transaction whose transfer has no attribution
+  memo, both send it, and both settle on their broadcast-pending records
+  (`req-tempo-charge-054`, `req-tempo-charge-055`). An attribution memo on pull transfers, or one
+  record per recipient, closes it.
+- **A `methodDetails.memo` can collide with an attribution memo**
+  (`tempo-charge/MC_finding_memo_collision.cfg`). Nothing stops a request's memo from being in
+  attribution format. One that matches another realm's Challenge lets a pull settlement be
+  redeemed there as a hash Credential (`req-tempo-charge-047`).
 
 - **Retry with a new SPT charges twice** (`stripe-charge/MC_finding_new_spt.cfg`). The
   idempotency key covers the Challenge id and the SPT (`req-stripe-charge-008`). If the server

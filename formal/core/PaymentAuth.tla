@@ -45,13 +45,14 @@ VARIABLES
     deliveries,  \* [Ids -> Nat]: times the paid operation ran
     succeeded,   \* <<id, proof>> of Credentials answered 200 after settling
     refused,     \* <<id, proof>> of Credentials answered 401
+    recovered,   \* <<id, proof>> that settled after a 401
     verified,    \* requests that passed verification ("split-verify" only)
     last         \* the last response: status, receipt, consumed
 
 vars == <<issued, bTerms, bField, bExpires, now, usedIds, usedProofs, settled,
-          idCount, proofCount, deliveries, succeeded, refused, verified, last>>
+          idCount, proofCount, deliveries, succeeded, refused, recovered, verified, last>>
 payment == <<usedIds, usedProofs, settled, idCount, proofCount, deliveries,
-             succeeded>>
+             succeeded, recovered>>
 challenges == <<issued, bTerms, bField, bExpires>>
 
 Init ==
@@ -68,6 +69,7 @@ Init ==
     /\ deliveries = [i \in Ids |-> 0]
     /\ succeeded = {}
     /\ refused = {}
+    /\ recovered = {}
     /\ verified = {}
     /\ last = [status |-> 0, receipt |-> FALSE, consumed |-> FALSE]
 
@@ -99,6 +101,8 @@ Settle(r, deliver) ==
     /\ deliveries' = [deliveries EXCEPT ![r.id] = @ + (IF deliver THEN 1 ELSE 0)]
     /\ succeeded' = IF deliver THEN succeeded \cup {<<r.id, r.proof>>}
                     ELSE succeeded
+    /\ recovered' = IF <<r.id, r.proof>> \in refused
+                    THEN recovered \cup {<<r.id, r.proof>>} ELSE recovered
 
 \* Issuing a Challenge records it and changes nothing else (req-core-075).
 Issue(i) ==
@@ -229,8 +233,8 @@ RefusalConsumesNothing == last.status \in {401, 404} => ~last.consumed
 \* A payment settles.
 NeverSettles == \A i \in Ids : idCount[i] = 0
 
-\* A Credential refused with 401 later settles (req-core-015).
-NoRetryAfter401 == \A c \in refused : c \notin succeeded
+\* A Credential refused with 401 settles on a later retry (req-core-015).
+NoRetryAfter401 == recovered = {}
 
 \* A retry answered with the stored 200, without settling again
 \* (req-core-076).

@@ -1,12 +1,12 @@
 ----------------------------- MODULE TempoCharge -----------------------------
 (***************************************************************************)
 (* Settlement of the Tempo charge method (draft-tempo-charge-00): servers  *)
-(* in several realms, each with its own accepted-transfer record, settling *)
-(* pull (type="transaction") and push (type="hash") Credentials against    *)
-(* one chain that anyone can broadcast to. A transfer is a log; every log  *)
-(* pays the full amount to the primary recipient, the worst case for      *)
-(* double counting, so amounts and splits are not modelled. Each invariant *)
-(* names the requirement IDs it checks.                                    *)
+(* (realms, or instances of one server) that each keep their own           *)
+(* accepted-transfer record, settling pull (type="transaction") and push   *)
+(* (type="hash") Credentials against one chain that anyone can broadcast   *)
+(* to. A transfer is a log that pays one recipient the full amount, so     *)
+(* amounts and splits are not modelled. Each invariant names the           *)
+(* requirement IDs it checks.                                              *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -14,41 +14,49 @@ CONSTANTS
     Realms,      \* servers, one accepted-transfer record each
     Challenges,  \* Challenge ids, across all realms
     Realm,       \* [Challenges -> Realms]
-    FixedMemo,   \* [Challenges -> BOOLEAN]: methodDetails.memo is set, to one
-                 \* value the server reuses across Challenges
+    Recipients,  \* payment recipients
+    Recipient,   \* [Challenges -> Recipients]: the request's recipient
+    FixedMemo,   \* [Challenges -> Memos]: methodDetails.memo, or "none"
     Push,        \* [Challenges -> BOOLEAN]: supportedModes includes push
     FeePayer,    \* [Challenges -> BOOLEAN]: methodDetails.feePayer is true
     Txs,         \* signed transactions
     LogsOf,      \* [Txs -> SUBSET Logs]: the transfers each transaction emits
-    Memo,        \* [Logs -> Challenges \cup {"none", "fixed"}]: a log's memo,
-                 \* an attribution memo for a Challenge, none, or the fixed memo
+    PaysTo,      \* [Logs -> Recipients]
+    Memo,        \* [Logs -> Memos]: a transfer's memo
     Variant      \* "spec", or a server that breaks one rule
 
+\* Memo values: c stands for the attribution memo of Challenge c, "none" for
+\* no memo, and "route" for a memo not in attribution format that a server
+\* reuses across a route's Challenges.
+Memos == Challenges \cup {"none", "route"}
 Logs == UNION {LogsOf[tx] : tx \in Txs}
 
-ASSUME \A c \in Challenges : Realm[c] \in Realms
-ASSUME \A l \in Logs : Memo[l] \in Challenges \cup {"none", "fixed"}
+ASSUME \A c \in Challenges :
+    Realm[c] \in Realms /\ Recipient[c] \in Recipients /\ FixedMemo[c] \in Memos
+ASSUME \A l \in Logs : PaysTo[l] \in Recipients /\ Memo[l] \in Memos
 ASSUME \A t1, t2 \in Txs : t1 # t2 => LogsOf[t1] \cap LogsOf[t2] = {}
-ASSUME Variant \in {"spec", "lax-pull-memo", "no-onchain-check"}
+ASSUME Variant \in {"spec", "lax-pull-memo"}
 
 VARIABLES
-    onchain,       \* transactions included onchain
-    pending,       \* [Realms -> SUBSET (Challenges \X Txs)]: broadcast-pending records
-    ownBroadcast,  \* <<c, tx>>: the server's own broadcast for c included tx
-    record,        \* [Realms -> SUBSET Logs]: accepted-transfer records
-    used,          \* settled Challenges
-    expired,       \* expired Challenges
-    countedFor,    \* [Logs -> SUBSET Challenges]: what each transfer paid
-    settles,       \* [Challenges -> Nat]: settlements per Challenge
-    mode           \* [Challenges -> {"none", "hash", "transaction"}]
+    onchain,     \* transactions included onchain
+    pending,     \* [Realms -> SUBSET (Challenges \X Txs)]: broadcast-pending records
+    submitted,   \* <<c, tx>>: the server sent tx to a node for c
+    late,        \* <<c, tx>>: that send happened after tx was onchain
+    record,      \* [Realms -> SUBSET Logs]: accepted-transfer records
+    used,        \* settled Challenges
+    expired,     \* expired Challenges
+    countedFor,  \* [Logs -> SUBSET Challenges]: what each transfer paid
+    settles,     \* [Challenges -> Nat]: settlements per Challenge
+    mode         \* [Challenges -> {"none", "hash", "transaction"}]
 
-vars == <<onchain, pending, ownBroadcast, record, used, expired, countedFor,
-          settles, mode>>
+vars == <<onchain, pending, submitted, late, record, used, expired,
+          countedFor, settles, mode>>
 
 Init ==
     /\ onchain = {}
     /\ pending = [r \in Realms |-> {}]
-    /\ ownBroadcast = {}
+    /\ submitted = {}
+    /\ late = {}
     /\ record = [r \in Realms |-> {}]
     /\ used = {}
     /\ expired = {}
@@ -56,54 +64,72 @@ Init ==
     /\ settles = [c \in Challenges |-> 0]
     /\ mode = [c \in Challenges |-> "none"]
 
+HasFixedMemo(c) == FixedMemo[c] # "none"
 Accepting(c) == c \notin used /\ c \notin expired
 
-\* The transfers a hash Credential for c counts: those carrying its
-\* attribution memo; other transfers in the transaction are ignored
-\* (req-tempo-charge-047, req-tempo-charge-049, req-tempo-charge-057).
-HashCounts(c, tx) == {l \in LogsOf[tx] : Memo[l] = c}
+\* Transfer l can pay c: it pays c's recipient and carries the memo the
+\* request sets exactly, or else no memo or c's attribution memo
+\* (req-tempo-charge-047, req-tempo-charge-050).
+CouldCount(c, l) ==
+    /\ PaysTo[l] = Recipient[c]
+    /\ IF HasFixedMemo(c) THEN Memo[l] = FixedMemo[c]
+       ELSE Memo[l] \in {"none", c}
 
-\* The transfers a transaction Credential for c counts: exactly the fixed
-\* memo when the request sets one, else a plain transfer or c's own
-\* attribution memo (req-tempo-charge-047, req-tempo-charge-050).
+\* The transfers a hash Credential for c counts: those to its recipient
+\* with its attribution memo; others in the transaction are ignored
+\* (req-tempo-charge-049, req-tempo-charge-057).
+HashCounts(c, tx) ==
+    {l \in LogsOf[tx] : PaysTo[l] = Recipient[c] /\ Memo[l] = c}
+
+\* The transfers a transaction Credential for c counts. "lax-pull-memo"
+\* also counts a transfer with another Challenge's attribution memo,
+\* breaking req-tempo-charge-050.
 PullCounts(c, tx) ==
     {l \in LogsOf[tx] :
-        IF FixedMemo[c] THEN Memo[l] = "fixed"
-        ELSE Variant = "lax-pull-memo" \/ Memo[l] \in {"none", c}}
+        \/ CouldCount(c, l)
+        \/ /\ Variant = "lax-pull-memo" /\ ~HasFixedMemo(c)
+           /\ PaysTo[l] = Recipient[c]}
 
-\* A pull transfer carrying an attribution memo for another Challenge is
-\* rejected (req-tempo-charge-050).
+\* A pull transfer to c's recipient with another Challenge's attribution
+\* memo is rejected (req-tempo-charge-050).
 ForeignMemo(c, tx) ==
-    /\ Variant # "lax-pull-memo"
-    /\ ~FixedMemo[c]
-    /\ \E l \in LogsOf[tx] : Memo[l] \in Challenges \ {c}
+    /\ Variant = "spec"
+    /\ ~HasFixedMemo(c)
+    /\ \E l \in LogsOf[tx] :
+         PaysTo[l] = Recipient[c] /\ Memo[l] \in Challenges \ {c}
 
-\* Whoever holds a signed transaction can broadcast it: the payer, or
-\* anyone who saw it pending.
-Broadcast(tx) ==
+\* Whoever holds a signed transaction can get it included: the payer, a
+\* server that submitted it, or anyone who saw it pending.
+Include(tx) ==
     /\ tx \notin onchain
     /\ onchain' = onchain \cup {tx}
-    /\ UNCHANGED <<pending, ownBroadcast, record, used, expired, countedFor,
-                   settles, mode>>
+    /\ UNCHANGED <<pending, submitted, late, record, used, expired,
+                   countedFor, settles, mode>>
 
 \* Before broadcasting, the server checks the transaction isn't onchain and
 \* writes its broadcast-pending record (req-tempo-charge-033,
 \* req-tempo-charge-054, req-tempo-charge-055).
 PullCheck(c, tx) ==
     /\ Accepting(c)
-    /\ Variant = "no-onchain-check" \/ tx \notin onchain
+    /\ tx \notin onchain
     /\ ~ForeignMemo(c, tx)
     /\ PullCounts(c, tx) # {}
     /\ pending' = [pending EXCEPT ![Realm[c]] = @ \cup {<<c, tx>>}]
-    /\ UNCHANGED <<onchain, ownBroadcast, record, used, expired, countedFor,
-                   settles, mode>>
+    /\ UNCHANGED <<onchain, submitted, late, record, used, expired,
+                   countedFor, settles, mode>>
 
-PullBroadcast(c, tx) ==
+\* The server sends the transaction to a node. Several servers can send one
+\* pending transaction, each to its own node. A send after inclusion may
+\* come back "already known", or not come back: the server can't tell it
+\* from a lost response to its own successful send, so it keeps its
+\* pending record (req-tempo-charge-055).
+Submit(c, tx) ==
     /\ <<c, tx>> \in pending[Realm[c]]
-    /\ tx \notin onchain
-    /\ onchain' = onchain \cup {tx}
-    /\ ownBroadcast' = ownBroadcast \cup {<<c, tx>>}
-    /\ UNCHANGED <<pending, record, used, expired, countedFor, settles, mode>>
+    /\ <<c, tx>> \notin submitted
+    /\ submitted' = submitted \cup {<<c, tx>>}
+    /\ late' = IF tx \in onchain THEN late \cup {<<c, tx>>} ELSE late
+    /\ UNCHANGED <<onchain, pending, record, used, expired, countedFor,
+                   settles, mode>>
 
 Count(c, L, m) ==
     /\ record' = [record EXCEPT ![Realm[c]] = @ \cup L]
@@ -113,65 +139,59 @@ Count(c, L, m) ==
     /\ settles' = [settles EXCEPT ![c] = @ + 1]
     /\ mode' = [mode EXCEPT ![c] = m]
 
-\* Settle a transaction Credential once its transaction is onchain. The
-\* server's own broadcast included it, or its broadcast found the node
-\* already knew it and a counted transfer carries c's attribution memo
-\* (req-tempo-charge-054, req-tempo-charge-055). Its transfers must not be
-\* in the record, and go into it before the Receipt (req-tempo-charge-055,
-\* req-tempo-charge-056, req-tempo-charge-059, req-tempo-charge-060).
+\* Settle a transaction Credential whose transaction is onchain, on the
+\* server's own pending record for it (req-tempo-charge-055). Its transfers
+\* must not be in the record, and go into it before the Receipt
+\* (req-tempo-charge-056, req-tempo-charge-059, req-tempo-charge-060).
 PullSettle(c, tx) ==
     LET L == PullCounts(c, tx) IN
     /\ <<c, tx>> \in pending[Realm[c]]
+    /\ <<c, tx>> \in submitted
     /\ tx \in onchain
     /\ c \notin used
-    /\ \/ Variant = "no-onchain-check"
-       \/ <<c, tx>> \in ownBroadcast
-       \/ \E l \in L : Memo[l] = c
     /\ L \cap record[Realm[c]] = {}
     /\ Count(c, L, "transaction")
     /\ pending' = [pending EXCEPT ![Realm[c]] = @ \ {<<c, tx>>}]
-    /\ UNCHANGED <<onchain, ownBroadcast, expired>>
+    /\ UNCHANGED <<onchain, submitted, late, expired>>
 
 \* Settle a hash Credential: allowed only with push, without feePayer and
-\* without a fixed memo (req-tempo-charge-031, req-tempo-charge-032,
+\* without methodDetails.memo (req-tempo-charge-031, req-tempo-charge-032,
 \* req-tempo-charge-036, req-tempo-charge-051, req-tempo-charge-053), and
 \* only for transfers not already counted (req-tempo-charge-058).
 Hash(c, tx) ==
     LET L == HashCounts(c, tx) IN
     /\ Accepting(c)
-    /\ Push[c] /\ ~FeePayer[c] /\ ~FixedMemo[c]
+    /\ Push[c] /\ ~FeePayer[c] /\ ~HasFixedMemo(c)
     /\ tx \in onchain
     /\ L # {}
     /\ L \cap record[Realm[c]] = {}
     /\ Count(c, L, "hash")
-    /\ UNCHANGED <<onchain, pending, ownBroadcast, expired>>
+    /\ UNCHANGED <<onchain, pending, submitted, late, expired>>
 
 Expire(c) ==
     /\ c \notin expired
     /\ expired' = expired \cup {c}
-    /\ UNCHANGED <<onchain, pending, ownBroadcast, record, used, countedFor,
-                   settles, mode>>
+    /\ UNCHANGED <<onchain, pending, submitted, late, record, used,
+                   countedFor, settles, mode>>
 
-\* Challenges at realm r that transfer l could still pay.
-Payable(r, l) ==
-    {c \in Challenges :
-        /\ Realm[c] = r
-        /\ Accepting(c)
-        /\ Memo[l] \in {"none", c} \/ (FixedMemo[c] /\ Memo[l] = "fixed")}
-
-\* A record entry may go once no Challenge it could pay is still accepted
+\* Unexpired Challenges at realm r that transfer l could pay, settled or
+\* not: an entry lasts until the Challenge it was counted for expires, and
+\* as long as any Challenge with the same memo can be accepted
 \* (req-tempo-charge-061).
+Unexpired(r, l) ==
+    {c \in Challenges : Realm[c] = r /\ c \notin expired /\ CouldCount(c, l)}
+
 Evict(r, l) ==
     /\ l \in record[r]
-    /\ Payable(r, l) = {}
+    /\ Unexpired(r, l) = {}
     /\ record' = [record EXCEPT ![r] = @ \ {l}]
-    /\ UNCHANGED <<onchain, pending, ownBroadcast, used, expired, countedFor,
-                   settles, mode>>
+    /\ UNCHANGED <<onchain, pending, submitted, late, used, expired,
+                   countedFor, settles, mode>>
 
 Next ==
-    \/ \E tx \in Txs : Broadcast(tx)
+    \/ \E tx \in Txs : Include(tx)
     \/ \E c \in Challenges, tx \in Txs :
-         PullCheck(c, tx) \/ PullBroadcast(c, tx) \/ PullSettle(c, tx) \/ Hash(c, tx)
+         PullCheck(c, tx) \/ Submit(c, tx) \/ PullSettle(c, tx) \/ Hash(c, tx)
     \/ \E c \in Challenges : Expire(c)
     \/ \E r \in Realms, l \in Logs : Evict(r, l)
 
@@ -180,6 +200,7 @@ Spec == Init /\ [][Next]_vars
 TypeOK ==
     /\ onchain \subseteq Txs
     /\ \A r \in Realms : pending[r] \subseteq Challenges \X Txs
+    /\ submitted \subseteq Challenges \X Txs
     /\ \A r \in Realms : record[r] \subseteq Logs
     /\ used \subseteq Challenges
     /\ \A l \in Logs : countedFor[l] \subseteq Challenges
@@ -201,22 +222,22 @@ OneSettlementPerChallenge == \A c \in Challenges : settles[c] <= 1
 \* req-tempo-charge-051, req-tempo-charge-053).
 HashOnlyWhenAllowed ==
     \A c \in Challenges :
-        mode[c] = "hash" => Push[c] /\ ~FeePayer[c] /\ ~FixedMemo[c]
+        mode[c] = "hash" => Push[c] /\ ~FeePayer[c] /\ ~HasFixedMemo(c)
 
-\* A counted transfer carries the memo its mode requires
+\* A counted transfer pays c's recipient with the memo its mode requires
 \* (req-tempo-charge-047, req-tempo-charge-049, req-tempo-charge-050,
 \* req-tempo-charge-057).
 CountedCarriesExpectedMemo ==
     \A l \in Logs : \A c \in countedFor[l] :
-        IF FixedMemo[c] THEN Memo[l] = "fixed"
-        ELSE IF mode[c] = "hash" THEN Memo[l] = c
-        ELSE Memo[l] \in {"none", c}
+        /\ CouldCount(c, l)
+        /\ mode[c] = "hash" => Memo[l] = c
 
-\* A counted transfer stays in its realm's record while a Challenge it
-\* could pay is accepted (req-tempo-charge-056, req-tempo-charge-061).
-RecordedWhilePayable ==
+\* A counted transfer stays in its realm's record while an unexpired
+\* Challenge there could count it (req-tempo-charge-056,
+\* req-tempo-charge-061).
+RecordedWhileUnexpired ==
     \A l \in Logs : \A c \in countedFor[l] :
-        Payable(Realm[c], l) # {} => l \in record[Realm[c]]
+        Unexpired(Realm[c], l) # {} => l \in record[Realm[c]]
 
 (***************************************************************************)
 (* Witnesses: each must be violated.                                       *)
@@ -230,10 +251,10 @@ NoBatchPaysTwo ==
     \A tx \in Txs :
         Cardinality(UNION {countedFor[l] : l \in LogsOf[tx]}) <= 1
 
-\* A retry settles a transaction the server's own broadcast already put
-\* onchain (req-tempo-charge-055): PullSettle runs with tx onchain, which a
-\* pending record written before the broadcast allows.
-NoSettleAfterOwnBroadcast ==
-    \A c \in Challenges : \A tx \in Txs :
-        ~(<<c, tx>> \in ownBroadcast /\ mode[c] = "transaction")
+\* A server settles on its pending record after a send it could not tell
+\* had worked, made once the transaction was already onchain
+\* (req-tempo-charge-055).
+NoRetrySettles ==
+    \A c \in Challenges, tx \in Txs :
+        ~(<<c, tx>> \in late /\ mode[c] = "transaction")
 =============================================================================
