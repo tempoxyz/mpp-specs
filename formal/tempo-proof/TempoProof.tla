@@ -30,7 +30,7 @@ Versions == {"1", "2", "3"}
 ASSUME AttackerKey \in Keys
 ASSUME \A a \in Accounts : Owner[a] # AttackerKey /\ AttackerKey \notin AccessKeys[a]
 ASSUME Variant \in {"spec", "legacy-versions", "any-signer", "nonzero-proof",
-                    "no-chain-check"}
+                    "no-domain-chain-check", "no-source-chain-check"}
 
 \* The typed data a proof signs under version v, with the fields that
 \* version has (req-tempo-charge-020, req-tempo-charge-021).
@@ -63,11 +63,12 @@ Credentials == [sig: Sigs, chain: Chains, account: Accounts, c: Challenges]
 \* the Challenge id and realm, and the signer is the account or one of its
 \* active access keys.
 Accept(cr) ==
-    LET ch == IF Variant = "no-chain-check" THEN cr.sig.msg.chain ELSE ChainOf[cr.c]
+    LET ch == IF Variant = "no-domain-chain-check" THEN cr.sig.msg.chain
+              ELSE ChainOf[cr.c]
         okVersions == IF Variant = "legacy-versions" THEN Versions ELSE {"3"}
     IN
     /\ Variant = "nonzero-proof" \/ Amount[cr.c] = 0
-    /\ Variant = "no-chain-check" \/ cr.chain = ChainOf[cr.c]
+    /\ Variant = "no-source-chain-check" \/ cr.chain = ChainOf[cr.c]
     /\ \E v \in okVersions : cr.sig.msg = Msg(v, cr.account, cr.c, ch)
     /\ \/ Variant = "any-signer"
        \/ cr.sig.key \in {Owner[cr.account]} \cup AccessKeys[cr.account]

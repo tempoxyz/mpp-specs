@@ -14,7 +14,8 @@ CONSTANTS
     SplitAmounts, \* split amounts
     Variant       \* "spec", or a server that breaks one rule
 
-ASSUME Variant \in {"spec", "independent", "no-currency-check", "no-split-bound"}
+ASSUME Variant \in {"spec", "independent", "no-currency-check", "no-split-bound",
+                    "no-split-memo-check", "no-primary-memo-check"}
 
 \* P is the primary recipient and S another. "cur" is the request's
 \* currency. Memos: "attr" is the attribution memo for this Challenge,
@@ -59,7 +60,8 @@ CurOk(t) == Variant = "no-currency-check" \/ t.cur = "cur"
 PrimaryIdx(r, tx, mode) ==
     {i \in DOMAIN tx :
         /\ tx[i].to = "P" /\ CurOk(tx[i])
-        /\ IF r.memo # "none" THEN tx[i].memo = r.memo
+        /\ IF r.memo # "none"
+           THEN Variant = "no-primary-memo-check" \/ tx[i].memo = r.memo
            ELSE IF mode = "hash" THEN tx[i].memo = "attr"
            ELSE tx[i].memo # "foreign"}
 
@@ -70,7 +72,8 @@ SplitIdx(r, tx) ==
     IF r.splits = <<>> THEN {}
     ELSE {i \in DOMAIN tx :
             /\ tx[i].to = r.splits[1].to /\ CurOk(tx[i])
-            /\ IF r.splits[1].memo # "none" THEN tx[i].memo = r.splits[1].memo
+            /\ IF r.splits[1].memo # "none"
+               THEN Variant = "no-split-memo-check" \/ tx[i].memo = r.splits[1].memo
                ELSE tx[i].memo # "foreign"}
 
 \* Pull rejects a primary-recipient transfer with a foreign attribution
@@ -137,6 +140,18 @@ HashCarriesAttribution ==
     (Accept(req, tx, mode) /\ mode = "hash")
         => SumOver(tx, {i \in DOMAIN tx : tx[i].to = "P" /\ tx[i].cur = "cur"
                                           /\ tx[i].memo = "attr"}) >= Remainder(req)
+
+\* Memos the request sets are paid exactly: the primary amount by transfers
+\* carrying methodDetails.memo, and the split by transfers carrying its
+\* memo (req-tempo-charge-003, req-tempo-charge-014, req-tempo-charge-047,
+\* req-tempo-charge-050).
+MemosPaid ==
+    LET Paid(p, m) == SumOver(tx, {i \in DOMAIN tx : tx[i].to = p /\ tx[i].cur = "cur"
+                                                   /\ tx[i].memo = m})
+    IN Accept(req, tx, mode) =>
+        /\ req.memo # "none" => Paid("P", req.memo) >= Remainder(req)
+        /\ (req.splits # <<>> /\ req.splits[1].memo # "none")
+               => Paid(req.splits[1].to, req.splits[1].memo) >= SplitTotal(req)
 
 (***************************************************************************)
 (* Witnesses: each must be violated.                                       *)

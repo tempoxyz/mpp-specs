@@ -25,7 +25,8 @@ ASSUME Authorized \subseteq Accounts
 ASSUME \A c \in Challenges : ConfigDest[c] \in Authorized
 ASSUME RetryNewSpt \in BOOLEAN
 ASSUME Variant \in {"spec", "no-idempotency-key", "client-routing",
-                    "no-connect-validation"}
+                    "no-fee-check", "no-transfer-amount-check",
+                    "no-destination-check"}
 
 \* The server validates its Connect parameters before it creates the
 \* PaymentIntent: application_fee_amount and transfer_data[amount] no more
@@ -33,11 +34,12 @@ ASSUME Variant \in {"spec", "no-idempotency-key", "client-routing",
 \* the server may use (req-stripe-charge-015, req-stripe-charge-016,
 \* req-stripe-charge-017, req-stripe-charge-018, req-stripe-charge-019).
 ConnectValid(c) ==
-    \/ Variant = "no-connect-validation"
-    \/ /\ ConfigFee[c] <= Amount[c]
-       /\ \/ ~ConfigTransfer[c].present
-          \/ /\ ConfigTransfer[c].dest \in Authorized
-             /\ ConfigTransfer[c].amount <= Amount[c]
+    /\ Variant = "no-fee-check" \/ ConfigFee[c] <= Amount[c]
+    /\ \/ ~ConfigTransfer[c].present
+       \/ /\ Variant = "no-destination-check"
+             \/ ConfigTransfer[c].dest \in Authorized
+          /\ Variant = "no-transfer-amount-check"
+             \/ ConfigTransfer[c].amount <= Amount[c]
 
 VARIABLES
     used,      \* Challenges the server settled
