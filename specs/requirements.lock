@@ -21,7 +21,7 @@ req-core-017 retired 8e5ab8696bb4e4f9
 req-core-018 active 0b36ba3a1ad4e204
 req-core-019 active 36a9e19516cbcc3c
 req-core-020 active 2ea806122b7c5d1f
-req-core-021 active d8bf8381d8113fbb
+req-core-021 retired 4e209f39139cedca
 req-core-022 active bec18370aaf6d26f
 req-core-023 active bb38b7810a6d674d
 req-core-024 active 91296cbddec130b8
@@ -57,7 +57,7 @@ req-core-053 active f7959a9fe1fb91ee
 req-core-054 active 3c5e185172bfe317
 req-core-055 active 6fb7b688dadc9ff3
 req-core-056 active 5d0a54847ec8b004
-req-core-057 active 2bb8decf06bc7d69
+req-core-057 active 000bd0fd3c8ab601
 req-core-058 active e334939d379ee684
 req-core-059 active c936e56dea862039
 req-core-060 retired 729767aa2f2bd4cc
@@ -67,9 +67,9 @@ req-core-063 active d2f00a3e5aa63a48
 req-core-064 active 994914bdf3870d4d
 req-core-065 active db92a434d215c1c0
 req-core-066 active bfe848048b5009f2
-req-core-067 active cd86e7a9f8bee0ed
+req-core-067 retired 927e94286d053055
 req-core-068 retired f0931e7f1db13eb7
-req-core-069 active bacfa7e49d05dad8
+req-core-069 retired f270128aa27921c8
 req-core-070 active 76cd5af5caaf0969
 req-core-071 active 1037a1996b67c579
 req-core-072 active 75f7402016c5463f
@@ -102,6 +102,9 @@ req-core-098 active 29305376ac3af4af
 req-core-099 active c024dd323681a9a5
 req-core-100 active 0ce3addb21d3ea2d
 req-core-101 active 6796f8e927bcd31f
+req-core-102 active 243e0378420a1903
+req-core-103 active 78698baed53e1330
+req-core-104 active d8bf8381d8113fbb
 req-intent-charge-001 active a91966a4b8a04dc9
 req-intent-charge-002 active eb10d0c5ed76ae38
 req-intent-charge-003 active 130f1a80a80666db

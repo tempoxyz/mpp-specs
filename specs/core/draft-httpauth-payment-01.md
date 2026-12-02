@@ -398,7 +398,7 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   intent specification. Intent specifications MUST register their
   intent identifiers in the IANA "HTTP Payment Intents" registry
   ({{payment-intent-registry}}).
-{: #req-core-021}
+{: #req-core-104}
 
 **`request`**: Base64url-encoded {{RFC4648}} JSON {{RFC8259}} containing
   payment-method-specific data needed to complete payment. Structure is
@@ -1003,11 +1003,10 @@ below, and the canonical base URI for problem types is
 
 ## Retry Behavior
 
-When a payment fails for a reason that clears with time, such as a
-payment that is still settling or a Credential whose earlier
-presentation is still being processed, servers SHOULD include the
-`Retry-After` header field {{RFC9110}} in the 402 or 500 response to
-say when the client may retry. A failure that retrying cannot fix,
+When a server fails to process a Credential for a temporary reason,
+such as an unavailable payment network, it SHOULD include the
+`Retry-After` header field {{RFC9110}} in its 402 or 500 response to
+say when the client can retry. A failure that retrying cannot fix,
 such as an invalid proof, carries no `Retry-After`.
 {: #req-core-057}
 
@@ -1109,20 +1108,22 @@ This specification assumes:
 
 ## Transport Security
 
-Except over loopback as described below, this specification REQUIRES
-TLS 1.2 {{!RFC5246}} or later for all Payment authentication flows.
-TLS 1.3 {{RFC8446}} is RECOMMENDED.
-{: #req-core-067}
+Except over loopback connections as described below, this
+specification REQUIRES TLS 1.2 {{!RFC5246}} or later for all Payment
+authentication flows. TLS 1.3 {{RFC8446}} is RECOMMENDED.
+{: #req-core-102}
 
 Payment credentials contain sensitive authorization data that could
 result in financial loss if intercepted. Servers MUST NOT issue
 Payment challenges over unencrypted HTTP. Clients MUST NOT send
 Payment credentials over unencrypted HTTP. Implementations SHOULD
 reject Payment protocol messages received over non-TLS connections.
-These rules do not apply when the request's origin is a loopback
-host (`localhost`, an address in `127.0.0.0/8`, or `::1`), which
-local development and testing use over unencrypted HTTP.
-{: #req-core-069}
+These rules do not apply to a connection whose local and peer
+addresses are both loopback addresses (in `127.0.0.0/8` or `::1`),
+which local development and testing use over unencrypted HTTP. A
+client treats the name `localhost` as loopback only when it resolves
+it to a loopback address {{?RFC6761}}.
+{: #req-core-103}
 
 ### Credential Handling
 
