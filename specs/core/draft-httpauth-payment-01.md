@@ -211,7 +211,9 @@ authentication schemes. The distinction is intentional:
   it means either that the payment succeeded but policy denies access
   ({{response-status-codes}}), or that other authentication denied
   access and no payment settled ({{other-authentication}}). Servers
-  SHOULD say which in the Problem Details {{RFC9457}} body.
+  SHOULD say which in a Problem Details {{RFC9457}} body, using the
+  `access-denied` problem type ({{error-codes}}) only when other
+  authentication denied access and no payment settled.
   {: #req-core-004}
 
 This design ensures clients can distinguish payment requirements from
@@ -228,8 +230,7 @@ Servers SHOULD return 402 when:
 - The server can provide a Payment challenge that the client may fulfill
 - Payment is the primary barrier to access (not authentication or authorization)
 
-Servers MAY return 402 when:
-{: #req-core-006}
+Servers can also return 402 when:
 
 - Offering optional paid features or premium content
 - Indicating that a previously-paid resource requires additional payment
@@ -254,7 +255,7 @@ containing at least one Payment challenge.
 The Payment scheme carries payment. Apart from the payer identifier
 (`source`) and any proof a payment method defines inside `payload`,
 it does not identify the client, the payer's principal, or any other
-party. A resource MAY require any other HTTP authentication scheme,
+party. A resource can require any other HTTP authentication scheme,
 or any other means of authenticating a request, alongside Payment,
 such as a Bearer token, HTTP Message Signatures {{RFC9421}}, or an
 attestation carried in an application-defined header field. This
@@ -264,7 +265,6 @@ inside a Payment credential are part of the Payment scheme, not other
 authentication. The rules in this section apply to every other
 authentication mechanism, so that any of them composes with Payment
 without changes to either.
-{: #req-core-009}
 
 #### Ordering
 
@@ -352,15 +352,14 @@ retries with an `Idempotency-Key`
 
 #### Binding Other Authentication to a Challenge
 
-Other authentication MAY bind its proof to a specific Payment
+Other authentication can bind its proof to a specific Payment
 challenge, so that the proof cannot be reused with a different
 payment. This specification does not define such a binding. A
-mechanism that defines one SHOULD cover the challenge `id`, which
-servers already bind to the payment terms ({{challenge-binding}}). For
-example, an HTTP Message Signature {{RFC9421}} that covers the field
-carrying the Payment credential covers the echoed challenge, and
-through it the challenge `id`.
-{: #req-core-017}
+binding that covers the challenge `id` also covers the payment terms,
+which servers bind to the `id` ({{challenge-binding}}). For example,
+an HTTP Message Signature {{RFC9421}} that covers the field carrying
+the Payment credential covers the echoed challenge, and through it
+the challenge `id`.
 
 # The Payment Authentication Scheme
 
@@ -395,8 +394,10 @@ auth-param      = token BWS "=" BWS ( token / quoted-string )
   ASCII string.
 {: #req-core-020}
 
-**`intent`**: Payment intent type ({{payment-intents}}). The value MUST be a
-  registered entry in the IANA "HTTP Payment Intents" registry.
+**`intent`**: Payment intent type ({{payment-intents}}), as defined by an
+  intent specification. Intent specifications MUST register their
+  intent identifiers in the IANA "HTTP Payment Intents" registry
+  ({{payment-intent-registry}}).
 {: #req-core-021}
 
 **`request`**: Base64url-encoded {{RFC4648}} JSON {{RFC8259}} containing
@@ -477,10 +478,9 @@ reject a credential whose echoed challenge parameters do not match the
 expected binding.
 {: #req-core-030}
 
-The binding mechanism is implementation-defined. Servers MAY use stateful
+The binding mechanism is implementation-defined. Servers can use stateful
 storage (e.g., database lookup) or stateless verification (e.g., HMAC,
 authenticated encryption) to validate the binding.
-{: #req-core-031}
 
 ##### Recommended: HMAC-SHA256 Binding
 
@@ -910,9 +910,8 @@ recognize an intent SHOULD treat the challenge as unsupported.
 
 ## Client Payment Preferences {#client-payment-preferences}
 
-Clients MAY send an `Accept-Payment` request header to declare which
+Clients can send an `Accept-Payment` request header to declare which
 payment method and intent combinations they support.
-{: #req-core-048}
 
 The header uses the same weighted-preference model as other HTTP
 negotiation fields: omitted `q` values are equivalent to `q=1`, and
@@ -1000,11 +999,16 @@ below, and the canonical base URI for problem types is
 | `invalid-payload` | 402 | Credential payload does not match schema |
 | `internal-payment-error` | 500 | Unexpected payment processing error |
 | `payment-action-required` | 402 | Payment requires additional action |
+| `access-denied` | 403 | Other authentication denied access; no payment settled |
 
 ## Retry Behavior
 
-Servers SHOULD use the `Retry-After` HTTP header {{RFC9110}} to indicate
-when clients may retry:
+When a payment fails for a reason that clears with time, such as a
+payment that is still settling or a Credential whose earlier
+presentation is still being processed, servers SHOULD include the
+`Retry-After` header field {{RFC9110}} in the 402 or 500 response to
+say when the client may retry. A failure that retrying cannot fix,
+such as an invalid proof, carries no `Retry-After`.
 {: #req-core-057}
 
 ~~~http
@@ -1043,14 +1047,13 @@ incompatible, a new scheme name (e.g., `Payment2`) would be registered.
 
 ### Payment Methods {#versioning-payment-methods}
 
-Payment method specifications MAY include a `version` field in their
+Payment method specifications can include a `version` field in their
 `methodDetails`. The absence of a `version` field is implicitly
 version 1. When a breaking change is needed, the method specification
 adds a `version` field starting at `2`. Compatible changes (adding
 optional fields, defining defaults) do not require a version change.
-Methods MAY also register a new identifier for changes fundamental
+Methods can also register a new identifier for changes fundamental
 enough to warrant a distinct name.
-{: #req-core-060}
 
 ### Payment Intents {#versioning-payment-intents}
 
@@ -1061,8 +1064,8 @@ identifier (e.g., `charge-v2`).
 
 ## Custom Parameters
 
-Implementations MAY define additional parameters in challenges:
-{: #req-core-061}
+Implementations can define additional parameters in challenges. For
+these parameters:
 
 - Parameters MUST use lowercase names
   {: #req-core-062}
@@ -1106,18 +1109,19 @@ This specification assumes:
 
 ## Transport Security
 
-This specification REQUIRES TLS 1.2 {{!RFC5246}} or later for all Payment
-authentication flows. TLS 1.3 {{RFC8446}} is RECOMMENDED.
+Except over loopback as described below, this specification REQUIRES
+TLS 1.2 {{!RFC5246}} or later for all Payment authentication flows.
+TLS 1.3 {{RFC8446}} is RECOMMENDED.
 {: #req-core-067}
 
-Implementations MUST use TLS when transmitting Payment challenges and
-credentials. Payment credentials contain sensitive authorization data
-that could result in financial loss if intercepted.
-{: #req-core-068}
-
-Servers MUST NOT issue Payment challenges over unencrypted HTTP. Clients
-MUST NOT send Payment credentials over unencrypted HTTP. Implementations
-SHOULD reject Payment protocol messages received over non-TLS connections.
+Payment credentials contain sensitive authorization data that could
+result in financial loss if intercepted. Servers MUST NOT issue
+Payment challenges over unencrypted HTTP. Clients MUST NOT send
+Payment credentials over unencrypted HTTP. Implementations SHOULD
+reject Payment protocol messages received over non-TLS connections.
+These rules do not apply when the request's origin is a loopback
+host (`localhost`, an address in `127.0.0.0/8`, or `::1`), which
+local development and testing use over unencrypted HTTP.
 {: #req-core-069}
 
 ### Credential Handling
@@ -1180,18 +1184,17 @@ resource delivery. Race conditions between parallel requests could
 otherwise cause double-payment or double-delivery.
 {: #req-core-077}
 
-Implementations SHOULD use atomic operations or distributed locks when
-verifying and consuming Payment credentials. The credential verification
-and resource delivery SHOULD be performed as an atomic operation where
-possible.
-{: #req-core-078}
+Atomic operations or distributed locks around verifying and consuming
+Payment credentials, and performing credential verification and
+resource delivery as one atomic operation where possible, are ways to
+meet this requirement.
 
 ## Amount Verification {#amount-verification}
 
 Clients MUST verify before authorizing payment:
 {: #req-core-079}
 
-1. Requested amount is reasonable for the resource
+1. Requested amount is within the client's configured limits
 2. Recipient/address is expected
 3. Currency/asset is as expected
 4. Validity window is appropriate
@@ -1207,10 +1210,8 @@ while the actual `request` payload requests a different amount.
   still require other authentication for access, as a policy separate
   from payment.
   {: #req-core-081}
-- Payment methods SHOULD support pseudonymous options where possible.
-  {: #req-core-082}
-- Servers SHOULD NOT log Payment credentials in plaintext
-  {: #req-core-083}
+- Payment methods are encouraged to support pseudonymous options.
+- Servers do not log Payment credentials ({{credential-handling}}).
 
 ## Credential Storage
 
@@ -1241,9 +1242,9 @@ the same syntax as {{RFC9110}}, intermediaries that perform special
 processing for 401 (such as stripping credentials or triggering
 authentication prompts) may not apply the same behavior to 402.
 
-Servers SHOULD NOT rely on intermediary-specific handling of 402 responses.
-Clients MUST be prepared to receive 402 responses through any intermediary.
-{: #req-core-086}
+Servers therefore cannot rely on intermediary-specific handling of 402
+responses, and clients can receive 402 responses through any
+intermediary.
 
 ## Caching
 
@@ -1271,8 +1272,8 @@ itself prevent shared caches from storing those responses.
 
 ## Cross-Origin Considerations
 
-Clients (particularly browser-based wallets) SHOULD:
-{: #req-core-091}
+Clients, particularly browser-based wallets that act for a person,
+are encouraged to:
 
 - Clearly display the origin requesting payment
 - Require explicit user confirmation before authorizing payments
@@ -1280,9 +1281,9 @@ Clients (particularly browser-based wallets) SHOULD:
 
 ## Denial of Service
 
-Servers SHOULD implement rate limiting on challenges issued and
-credential verification attempts.
-{: #req-core-092}
+Servers can limit the rate at which they issue challenges and accept
+credential verification attempts, to bound the work a client can
+cause.
 
 # IANA Considerations
 
@@ -1498,9 +1499,8 @@ WWW-Authenticate: Payment id="kD4vLmNpQ2rStUwX5yAbCe", realm="api.example.com", 
 ~~~
 
 When multiple entries omit `q`, they are equally preferred. In that
-case, the server MAY order the returned challenges according to its own
+case, the server orders the returned challenges according to its own
 policy:
-{: #req-core-094}
 
 ~~~http
 GET /resource HTTP/1.1
