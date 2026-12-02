@@ -1118,11 +1118,13 @@ result in financial loss if intercepted. Servers MUST NOT issue
 Payment challenges over unencrypted HTTP. Clients MUST NOT send
 Payment credentials over unencrypted HTTP. Implementations SHOULD
 reject Payment protocol messages received over non-TLS connections.
-These rules do not apply to a connection whose local and peer
-addresses are both loopback addresses (in `127.0.0.0/8` or `::1`),
-which local development and testing use over unencrypted HTTP. A
-client treats the name `localhost` as loopback only when it resolves
-it to a loopback address {{?RFC6761}}.
+These rules do not apply when the request's target host is a
+loopback address (in `127.0.0.0/8` or `::1`) and the connection runs
+directly between the client and the origin server, with no proxy or
+other intermediary on the path. Local development and testing use
+such connections over unencrypted HTTP. The name `localhost` counts
+as loopback only when it resolves only to loopback addresses
+{{?RFC6761}}.
 {: #req-core-103}
 
 ### Credential Handling
