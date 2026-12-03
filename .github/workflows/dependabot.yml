@@ -21,4 +21,4 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: tempoxyz/mpp-tools/.github/workflows/dependabot.yml@77de41d7ae6e215290f31ac1f0782f545ee07e5d # 2026-08-25T01-04-47Z-77de41d7 # zizmor: ignore[ref-version-mismatch] mpp-tools publishes no tags for this comment to match.
+    uses: tempoxyz/mpp-tools/.github/workflows/dependabot.yml@caec3291797d19bf568a9b2577c7f6893197af83 # 2026-11-24T23-33-42Z-caec3291 # zizmor: ignore[ref-version-mismatch] mpp-tools publishes no tags for this comment to match.
