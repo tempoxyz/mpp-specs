@@ -182,6 +182,12 @@ base64url encoding, per {{I-D.httpauth-payment}}.
 | `methodDetails.networkId` | string | REQUIRED | Stripe Business Network Profile ID |
 | `methodDetails.paymentMethodTypes` | []string | REQUIRED | The list of payment method types that the seller can process. |
 | `methodDetails.metadata` | object | OPTIONAL | Key-value pairs for additional context |
+| `methodDetails.livemode` | boolean | OPTIONAL | `true` if the Business Network Profile takes live payments, `false` for test mode |
+
+A client that knows whether it creates live or test SPTs can compare
+that mode with `livemode` and decline a Challenge for the other mode
+before creating an SPT. An absent `livemode` says nothing about the
+mode.
 
 **Example:**
 
