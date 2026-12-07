@@ -59,7 +59,7 @@ informative:
     title: >
       HIP-218: Smart Contract Verification
     target: >
-      https://hips.hedera.com/hip/hip-218
+      https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-218.md
     author:
       - org: Hedera
     date: 2022
