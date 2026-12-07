@@ -1,4 +1,4 @@
-FROM ruby:4.0.6-slim@sha256:abd7528c4df35d151e2643d5efb845e442a26e36a4babc6459bee508619137a2
+FROM ruby:4.0.10-slim@sha256:ccc3afdcf3fdf474e7faea6b82ee071e5744c1c045bbf126cc9ecd407f8ce0df
 
 # Install dependencies including WeasyPrint requirements for PDF generation
 RUN apt-get update && \
