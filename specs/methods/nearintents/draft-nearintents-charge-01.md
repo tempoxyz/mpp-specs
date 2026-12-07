@@ -761,7 +761,7 @@ Payment Methods" registry established by {{I-D.httpauth-payment}}:
 | ----------------- | ------------------------------------------------------------------------ | ------------- |
 | `nearintents`     | Cross-chain payment settled via the NEAR Intents 1Click Swap API         | This document |
 
-Contact: Iker Alustiza (iker.alustiza@nearone.org).
+Contact: Iker Alustiza (<iker.alustiza@nearone.org>).
 
 ## Payment Intent Registration
 

@@ -5,7 +5,7 @@ import re
 import sys
 
 
-def preserve_email_links(html):
+def preserve_email_links(html: str) -> str:
     """Exclude author links from Cloudflare's broken email-protection URL."""
     return re.sub(
         r'(?<!<!--email_off-->)(<a\b[^>]*\bhref="mailto:[^"]*"[^>]*>.*?</a>)',
@@ -17,4 +17,7 @@ def preserve_email_links(html):
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
-    path.write_text(preserve_email_links(path.read_text()))
+    path.write_text(
+        preserve_email_links(path.read_text(encoding="utf-8")),
+        encoding="utf-8",
+    )
