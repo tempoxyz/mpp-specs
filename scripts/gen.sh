@@ -62,7 +62,7 @@ fi
 mkdir -p "$OUT_DIR"
 
 # Export for use in subshells
-export OUT_DIR XML2RFC_OPTS VERBOSE
+export OUT_DIR XML2RFC_OPTS VERBOSE SCRIPT_DIR
 
 process_spec() {
   local md="$1"
@@ -85,6 +85,8 @@ process_spec() {
 
   echo "    [xml2rfc] Generating HTML..."
   xml2rfc --html --no-pagination $XML2RFC_OPTS "$OUT_DIR/${name}.xml" -o "$OUT_DIR/${name}.html"
+
+  python3 "$SCRIPT_DIR/preserve_email_links.py" "$OUT_DIR/${name}.html"
 
   echo "    [xml2rfc] Generating TXT..."
   xml2rfc --text --no-pagination $XML2RFC_OPTS "$OUT_DIR/${name}.xml" -o "$OUT_DIR/${name}.txt"

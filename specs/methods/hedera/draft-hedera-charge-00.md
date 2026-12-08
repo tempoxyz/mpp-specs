@@ -52,14 +52,14 @@ informative:
   HIP-218:
     title: "HIP-218: Smart Contract Verification"
     target: >
-      https://hips.hedera.com/hip/hip-218
+      https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-218.md
     author:
       - org: Hedera
     date: 2022
   HIP-376:
     title: "HIP-376: Approve/Allowance API for Tokens"
     target: >
-      https://hips.hedera.com/hip/hip-376
+      https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-376.md
     author:
       - org: Hedera
     date: 2022
