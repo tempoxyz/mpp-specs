@@ -569,7 +569,7 @@ fields have the meaning of the corresponding charge request fields of
 | `depositMemo` | string \| null | OPTIONAL | Deposit memo required by some origin chains. Absent or `null` when not required. | `methodDetails.depositMemo` |
 | `slippageTolerance` | number | OPTIONAL | Slippage tolerance in basis points. | `methodDetails.slippageTolerance` |
 | `timeEstimate` | number | OPTIONAL | Estimated swap completion time in seconds. | `methodDetails.timeEstimate` |
-| `deadline` | string | REQUIRED | {{RFC3339}} time until which the 1Click backend executes a deposit to this quote (see {{expiry}}). A deposit that arrives later is refunded to `refundTo` instead of being swapped. | Challenge `expires` |
+| `deadline` | string | REQUIRED | {{RFC3339}} time by which the deposit has to be confirmed on the origin chain (see {{expiry}}). No later than the deadline the server sent in the 1Click quote request. | Challenge `expires` |
 | `refundTo` | string | REQUIRED | Origin-chain address that receives the deposit if the swap fails, any excess, and an unclaimed deposit ({{unclaimed}}). Copied from the `quote` action. | `methodDetails.refundTo` |
 
 The server obtains the funding object from an executable 1Click quote
@@ -587,15 +587,27 @@ action when it names one, and a deadline no earlier than
 ## Challenge Expiry and Reuse {#expiry}
 
 A payable challenge has two times. `funding.deadline` limits when the
-deposit may be made: it MUST be the 1Click quote deadline, or slightly
-earlier, and clients MUST NOT broadcast a deposit transaction after
-it. Servers SHOULD choose it such that the time left accommodates
-origin-chain confirmation plus `funding.timeEstimate`. The `expires`
-auth-param limits when the deposit may be claimed: it MUST be no
-earlier than 24 hours after `funding.deadline`. The interval between
-the two is the claim window ({{unclaimed}}). A payable challenge is
-thus unexpired for as long as a credential can be presented for it,
-unlike a charge challenge, whose `expires` is the quote deadline.
+deposit may be made. It MUST NOT be later than the deadline that the
+server sent in the 1Click quote request, which is the time at which
+the backend begins to refund a deposit that it has not swapped. It is
+not the `deadline` of the quote response, which is the later time at
+which the deposit address becomes inactive. Servers SHOULD choose
+`funding.deadline` such that the time left accommodates origin-chain
+confirmation plus `funding.timeEstimate`.
+
+The deposit has to be confirmed on the origin chain by
+`funding.deadline`, not merely broadcast. Clients MUST NOT broadcast a
+deposit transaction unless they can expect it to confirm before
+`funding.deadline`, with a margin suited to the origin chain, and MUST
+NOT broadcast one after it. This document promises nothing for a
+deposit that confirms later ({{late-deposits}}).
+
+The `expires` auth-param limits when the deposit may be claimed: it
+MUST be no earlier than 24 hours after `funding.deadline`. The interval
+between the two is the claim window ({{unclaimed}}). A payable
+challenge is thus unexpired for as long as a credential can be
+presented for it, unlike a charge challenge, whose `expires` is the
+quote deadline.
 
 A payable challenge is consumed by exactly one settled `open` or
 `topUp`, or by the return of its deposit ({{unclaimed}}). Servers MUST
@@ -689,7 +701,7 @@ action that asked to fund 5,000,000 base units from USDC on Arbitrum
 
 A deposit of about 5.025 USDC on Arbitrum funds the session with
 5.000000 USDC, enough for 500,000 tokens at this price. The deposit
-has to be broadcast by 15:10; the challenge itself expires 24 hours
+has to be confirmed by 15:10; the challenge itself expires 24 hours
 later. Only the holder of the named session key can open it. The
 resulting session `reference` is
 `eip155:42161:0x76b4c56085ED136a8744D52bE956396624a730E8`.
@@ -868,7 +880,9 @@ challenge. If the first voucher does not cover the request, or the
 unit price of the resource is no longer the `amount` of the opening
 challenge, the session exists nonetheless and the server answers with
 the corresponding rejection, whose problem body carries the
-`reference`.
+`reference`. An `open` presented again for an existing session is
+handled in the same way and gains nothing over a `voucher` credential
+that echoes the opening challenge.
 
 Clients SHOULD present the `open` credential as soon as they have
 broadcast the deposit; a server that cannot yet see the deposit
@@ -1265,7 +1279,8 @@ session key is reserved by it: a key becomes bound only when a signed
    Verify that the echoed challenge is the session's opening
    challenge; otherwise reject with `invalid-challenge`. Then treat
    the embedded voucher as a `voucher` action for that session and
-   continue at step 4 of {{voucher-verification}}.
+   continue at step 2 of {{voucher-verification}}, so that the unit
+   price of the requested resource is checked as for any voucher.
 5. Verify that the challenge has not expired; otherwise reject with
    `payment-expired`. Verify that it has not been consumed; otherwise
    reject with `invalid-challenge`.
@@ -1300,7 +1315,14 @@ session key is reserved by it: a key becomes bound only when a signed
    `funding.minAmountIn` and lists `hash` among the transactions
    observed for the deposit address. The listed transactions can
    include refunds; membership binds the credential to the deposit
-   address and does not by itself prove a deposit.
+   address and does not by itself prove a deposit. Also confirm that
+   the status response describes this quote: the recipient, the
+   destination asset, and the output amount of the quote it echoes
+   equal `recipient`, the Verifier token identifier of `currency`, and
+   `funding.amountOut`, and the settled output amount, when the
+   response reports one, is not below `funding.amountOut`. A response
+   that fails this check is a backend fault: respond with a server
+   error (HTTP 5xx), do not credit, and do not consume the credential.
 10. On `SUCCESS`, atomically verify once more that the session key is
     unbound and create the session ({{session-state}}) with the
     session key, the refund destination, and the terms of the
@@ -1323,10 +1345,14 @@ session key is reserved by it: a key becomes bound only when a signed
     NOT send another deposit against the spent challenge.
 
 `INCOMPLETE_DEPOSIT` is not a terminal status in this document, unlike
-in {{I-D.nearintents-charge}}: a deposit below `funding.minAmountIn`
-can still be completed before `funding.deadline`. Until the backend
-reports a terminal status, the credential is pending ({{pending}}) and
-the challenge is not consumed.
+in {{I-D.nearintents-charge}}: the backend holds a deposit below
+`funding.minAmountIn` until its deadline and then refunds it, and can
+still execute the swap if a further transfer completes the amount in
+the meantime. Until the backend reports a terminal status, the
+credential is pending ({{pending}}) and the challenge is not consumed.
+Clients SHOULD NOT plan on completing a deposit with a second
+transfer: the backend does not document that behaviour for this kind
+of quote.
 
 ## Voucher Verification {#voucher-verification}
 
@@ -2082,6 +2108,23 @@ heightened scrutiny to the server's identity (origin, TLS certificate)
 before depositing, and browser-based wallets SHOULD require explicit
 user confirmation per {{I-D.httpauth-payment}}.
 
+## Late Deposits {#late-deposits}
+
+The 1Click backend executes a funding quote under its own rules, which
+this document does not control. A deposit that is confirmed after
+`funding.deadline` is outside what the quote guarantees. The backend
+can still swap it, in which case it is claimable like any other
+deposit ({{unclaimed}}). It can refund it to `funding.refundTo`. And
+once the deposit address has become inactive, a deposit sent to it can
+be lost.
+
+A transaction that is broadcast before the deadline can confirm after
+it. Clients therefore need a margin suited to the origin chain and to
+its fee conditions ({{expiry}}), and servers SHOULD set
+`funding.deadline` earlier than the deadline they send to the backend
+by such a margin. The claim window does not protect a late deposit: it
+covers only deposits that the backend swapped.
+
 ## Trust Model and Custody {#custody}
 
 Unspent session value is held by the merchant in its Intents account.
@@ -2101,6 +2144,16 @@ it pays itself out is out of scope. Because refunds are signed
 automatically, the key the server holds can move the whole balance of
 `recipient`; merchants SHOULD dedicate an Intents account to sessions
 and sweep the surplus to an account that key does not control.
+
+`funded` is credited on the word of the 1Click status endpoint, while
+a refund pays real value out of an account that also backs other
+sessions. A wrong `SUCCESS` could therefore be turned into a payout by
+an `open` followed by a `close`. Servers SHOULD read the balance of
+`recipient` in the Verifier before they execute refunds and compare it
+with the floor above. When the balance is below the floor, value was
+credited that never arrived, or has left the account: the server
+SHOULD suspend refunds, which stay `pending` ({{intents-refunds}}),
+and alert an operator.
 
 A compliant merchant charges at most the highest voucher the payer
 signed and refunds the rest; nothing enforces this, and a malicious
