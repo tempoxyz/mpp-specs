@@ -743,11 +743,16 @@ A `close` credential echoes any session challenge of the realm whose
 A `voucher` or `close` credential is bound to its session by the
 signed message of {{signing}}, which carries the realm, the session
 `reference`, and the `currency`, and names the merchant's Intents
-account as its NEP-413 recipient. The signature does not cover the
-echoed challenge. A client whose challenge has expired, or no longer
-matches the resource, builds a new credential around a current
-challenge, such as the one carried by the 402 response that reported
-it, and does not need to sign again.
+account as its NEP-413 recipient. Of the echoed challenge, a voucher
+signature covers only the `amount`, and a close signature nothing.
+
+A client whose challenge has expired builds a new credential around a
+current challenge of the resource, such as the one carried by the 402
+response that reported the expiry. If the `amount` is unchanged, the
+signature it already made remains valid. If the `amount` has changed,
+the client first decides whether it accepts the new unit price
+({{amount-verification}}) and, if it does, signs the voucher again for
+that price.
 
 ## Session Reference {#reference}
 
@@ -890,7 +895,7 @@ Example credential (decoded):
     "signature": "ed25519:39sY...8r",
     "voucher": {
       "cumulative": "1000",
-      "signature": "ed25519:3NGD...cA"
+      "signature": "ed25519:2e3R...vJ"
     }
   },
   "source": "did:pkh:eip155:42161:0x2527D02599Ba641c19Fea793Cd0f9A6e8457c317"
@@ -921,6 +926,11 @@ rejected as stale. A higher voucher MUST advance by at least
 `minVoucherDelta`, unless it equals `funded`, and MUST NOT exceed
 `funded`.
 
+A voucher is signed for one unit price, the `amount` of the challenge
+it echoes ({{signing}}). To use the session on a resource with another
+unit price, or after a price change, the client signs the same or a
+higher cumulative amount again for that price.
+
 Example credential (decoded):
 
 ~~~json
@@ -937,7 +947,7 @@ Example credential (decoded):
     "action": "voucher",
     "reference": "eip155:42161:0x76b4c56085ED136a8744D52bE956396624a730E8",
     "cumulative": "25000",
-    "signature": "ed25519:3Ybd...dW"
+    "signature": "ed25519:3Vcb...MP"
   }
 }
 ~~~
@@ -1104,7 +1114,7 @@ signed.
 | Action | Message object (keys in JCS order) |
 |--------|-----------------------------------|
 | `open` | `{"action":"open","challengeId":<echoed challenge id>,"domain":...,"hash":<payload.hash>,"realm":...,"refund":<methodDetails.refund of the echoed challenge>,"sessionKey":<methodDetails.sessionKey of the echoed challenge>}` |
-| `voucher` (also the first voucher inside `open`) | `{"action":"voucher","cumulative":<cumulative>,"currency":<opening challenge currency>,"domain":...,"realm":...,"reference":<reference>}` |
+| `voucher` (also the first voucher inside `open`) | `{"action":"voucher","amount":<amount of the echoed challenge>,"cumulative":<cumulative>,"currency":<opening challenge currency>,"domain":...,"realm":...,"reference":<reference>}` |
 | `topUp` | `{"action":"topUp","challengeId":<echoed challenge id>,"domain":...,"hash":<payload.hash>,"realm":...,"reference":<reference>}` |
 | `close` | `{"action":"close","domain":...,"realm":...,"reference":<reference>}` |
 
@@ -1112,6 +1122,13 @@ For the first voucher inside `open`, `reference` is computed from the
 echoed challenge as defined in {{reference}}. The open message repeats
 the session key and the refund destination of the challenge, so that
 the signature records the key holder's consent to both.
+
+A voucher message carries the `amount` of the challenge that its
+credential echoes, so that the signature records the unit price the
+client accepted. The `amount` is not a field of the payload: the
+server takes it from the echoed challenge when it rebuilds the
+message. A voucher signed for one unit price does not verify for
+another.
 
 ## NEP-413 Construction {#nep413}
 
@@ -1323,7 +1340,8 @@ the challenge is not consumed.
    expired, reject with `payment-expired`. The `amount` of the echoed
    challenge is the unit price of this request ({{streaming}}).
 3. Verify the voucher signature with the session's stored
-   `sessionKey` ({{signing}}). Otherwise reject with
+   `sessionKey`, over the message built with the `amount` of the
+   echoed challenge ({{signing}}). Otherwise reject with
    `session/invalid-proof`.
 4. If the request carries an `Idempotency-Key` that matches a
    completed or in-progress record for this session, respond as
@@ -1660,7 +1678,7 @@ Servers MUST persist session state in a durable store keyed by
 | `currency`, `recipient` | Fixed from the opening challenge. |
 | `terms` | The values of the opening challenge that govern the session: `idleTimeout`, `maxSessionLifetime`, `minVoucherDelta`, `refundTypes`, `minOriginRefund`, `minDeposit`, `maxFunded`, and `externalId`. |
 | `funded` | Funded value. |
-| `authorized`, `authorizedSignature` | Highest accepted voucher and its signature, kept as evidence of consent. |
+| `authorized`, `authorizedSignature` | Highest accepted voucher, with the unit price it was signed for and its signature, kept as evidence of consent. |
 | `spent` | Spent value. |
 | `status` | `open`, `closing`, or `closed`. |
 | `depositHashes` | Transaction hashes of the opening deposit and every top-up deposit. |
@@ -2044,6 +2062,16 @@ A client MUST NOT deposit against a challenge that fails any of these
 checks, or that it did not obtain in response to its own `quote`
 action. Clients MUST NOT rely on `description`.
 
+Before echoing a challenge in a `voucher` credential, including a
+challenge taken from a 402 response that rejected an earlier
+credential, clients MUST verify that its `currency` and `recipient`
+equal the session's and that its `amount` is a unit price they accept
+for the requested resource. A client MUST NOT sign or echo an `amount`
+that it has not accepted. It withholds the request instead; the
+session remains usable for other resources and can be closed. An
+agent that runs unattended needs a configured limit on the unit price
+it accepts, since no one is present to notice a higher one.
+
 ## Deposit Address Authenticity
 
 Servers MUST only advertise deposit addresses obtained from
@@ -2150,10 +2178,11 @@ share a refund account by accident.
 Every signed message carries a fixed `domain`, the challenge `realm`,
 and either the echoed challenge `id` or the session `reference`, and
 every NEP-413 signature names the merchant's Intents account as its
-recipient. A voucher is therefore valid for one session at one
-merchant in one realm. The NEP-413 prefix ensures that a signed message
-cannot be interpreted as a NEAR transaction, so a session key that is
-also a NEAR account key cannot be tricked into signing one.
+recipient. A voucher is therefore valid for one session at one merchant
+in one realm, and, since its message carries the `amount` of the echoed
+challenge, for one unit price. The NEP-413 prefix ensures that a signed
+message cannot be interpreted as a NEAR transaction, so a session key
+that is also a NEAR account key cannot be tricked into signing one.
 
 ## Deposit Claims and Challenge Binding {#deposit-claims}
 
@@ -2200,14 +2229,14 @@ are retained so that late credentials are rejected. The signing
 ({{version}}), so no signature made under it verifies here.
 
 Vouchers are bound to a session, not to a resource URI or to an
-individual request. A voucher credential replayed against any
-protected resource in the realm is accepted while it equals the
-highest accepted voucher, and the request is served against
+individual request. A voucher credential replayed against any protected
+resource in the realm that has the same unit price is accepted while it
+equals the highest accepted voucher, and the request is served against
 `authorized - spent`. A third party that captures a voucher credential
 can therefore consume at most `authorized - spent`; TLS is the
 mitigation against capture, and `Idempotency-Key` does not prevent
-replay by a third party. Clients SHOULD keep `authorized - spent`
-small by advancing vouchers in small steps. Authorization of specific
+replay by a third party. Clients SHOULD keep `authorized - spent` small
+by advancing vouchers in small steps. Authorization of specific
 resources beyond payment is an application-layer concern.
 
 ## Accounting and Concurrency
@@ -2622,33 +2651,34 @@ final `00` for the absent `callbackUrl`.
 
 ## First Voucher {#vector-voucher}
 
-The first voucher carried by the `open` of {{open-action}}:
+The first voucher carried by the `open` of {{open-action}}, signed for
+the unit price `"10"` of the challenge that the `open` echoes:
 
 ~~~
 message:
-{"action":"voucher","cumulative":"1000","currency":"near:mainnet/nep141:17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1","domain":"mpp-nearintents-session-v2","realm":"api.example.com","reference":"eip155:42161:0x76b4c56085ED136a8744D52bE956396624a730E8"}
+{"action":"voucher","amount":"10","cumulative":"1000","currency":"near:mainnet/nep141:17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1","domain":"mpp-nearintents-session-v2","realm":"api.example.com","reference":"eip155:42161:0x76b4c56085ED136a8744D52bE956396624a730E8"}
 
 nonce:
-e543e3aef537d0cbea89b0c4549d44c8ccac0b3aacfb76e5e90ef3a0849733d6
+16d35056e6032e782ad4c14e3db0ac0b903bbd40cb02051477a8392bc46d300e
 
 payload (hex):
-9d010080100100007b22616374696f6e223a22766f7563686572222c2263756d
-756c6174697665223a2231303030222c2263757272656e6379223a226e656172
-3a6d61696e6e65742f6e65703134313a31373230383632386638346635643661
-6433336630646133626262656232376666636233393865616335303161333162
-64366164323031316533363133336131222c22646f6d61696e223a226d70702d
-6e656172696e74656e74732d73657373696f6e2d7632222c227265616c6d223a
-226170692e6578616d706c652e636f6d222c227265666572656e6365223a2265
-69703135353a34323136313a3078373662346335363038354544313336613837
-34344435326245393536333936363234613733304538227de543e3aef537d0cb
-ea89b0c4549d44c8ccac0b3aacfb76e5e90ef3a0849733d60d0000006d657263
-68616e742e6e65617200
+9d0100801e0100007b22616374696f6e223a22766f7563686572222c22616d6f
+756e74223a223130222c2263756d756c6174697665223a2231303030222c2263
+757272656e6379223a226e6561723a6d61696e6e65742f6e65703134313a3137
+3230383632386638346635643661643333663064613362626265623237666663
+623339386561633530316133316264366164323031316533363133336131222c
+22646f6d61696e223a226d70702d6e656172696e74656e74732d73657373696f
+6e2d7632222c227265616c6d223a226170692e6578616d706c652e636f6d222c
+227265666572656e6365223a226569703135353a34323136313a307837366234
+6335363038354544313336613837343444353262453935363339363632346137
+33304538227d16d35056e6032e782ad4c14e3db0ac0b903bbd40cb02051477a8
+392bc46d300e0d0000006d65726368616e742e6e65617200
 
 digest:
-59cb93a6c9345de08a33fb8415f6ce7b9f29d448de0b32e1767aec9de325bd45
+1dd40063c388aa75a321a846e6e131ad850e02df1e9aa10374b3003304ebc065
 
 signature:
-ed25519:3NGDTHMoLJiLqU9pvyQfDsXacCx9aPr4b3j925zR2trh1bZS3aBBWKhGsxZQBbY6QJRGnTJZ7r86nG1wcsLJBCcA
+ed25519:2e3RjMD1Qx1eJnC5pBN21CLVyrdM7cQGXUwVNXSiQk8mpnwHPhFSmVRnWoxnKCnw7gMouMYGemewPd3k1MTmjRvJ
 ~~~
 
 ## Open {#vector-open}
