@@ -44,11 +44,6 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    # Update this workflow and its exact STS trust pin together by hand.
-    # Leave security updates visible.
-    ignore:
-      - dependency-name: tempoxyz/mpp-tools
-        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
     cooldown:
       # Buffer the scanner's seven-day minimum: Dependabot reads date-only tag metadata.
       default-days: 8
@@ -58,6 +53,10 @@ updates:
       time: "09:00"
       timezone: America/Los_Angeles
     groups:
+      # Keep this SHA-only pin out of the weekly batch. It needs a matching
+      # STS policy change and must be reviewed separately.
+      dependabot-gate:
+        patterns: ["tempoxyz/mpp-tools/.github/workflows/dependabot.yml"]
       weekly-dependencies:
         patterns: ["*"]
         update-types: [minor, patch]
