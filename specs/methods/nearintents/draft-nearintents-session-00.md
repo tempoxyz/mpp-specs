@@ -524,7 +524,7 @@ quote, from any origin chain or asset, is swapped into that token.
 | `methodDetails.idleTimeout` | integer | REQUIRED | Idle timeout in seconds. The server closes the session after this long without session activity (see {{server-initiated-close}}). |
 | `methodDetails.maxSessionLifetime` | integer | OPTIONAL | Maximum session lifetime in seconds, measured from the creation of the session. When present, the server closes the session once it has elapsed, whatever the session's activity (see {{server-initiated-close}}). |
 | `methodDetails.minVoucherDelta` | string | REQUIRED | Smallest allowed increase between accepted vouchers, in base units of `currency`. MUST be at least `"1"`. |
-| `methodDetails.refundTypes` | array | REQUIRED | Refund destination types the server supports (see {{refund-destination}}). MUST contain `"intents"`; MAY contain `"origin"`. |
+| `methodDetails.refundTypes` | array | REQUIRED | Refund destination types the server supports (see {{refund-destination}}). MUST contain `"intents"`; MAY contain `"origin"` and types defined by other documents. Clients ignore values they do not recognize. |
 | `methodDetails.minOriginRefund` | string | CONDITIONAL | REQUIRED when `refundTypes` contains `"origin"`. Refunds below this amount, in base units of `currency`, fall back to an `intents` refund (see {{origin-refunds}}). |
 | `methodDetails.funding` | object | CONDITIONAL | Funding object (see {{funding-object}}). REQUIRED in a payable challenge; MUST be absent from an unquoted challenge. |
 | `methodDetails.sessionKey` | string | CONDITIONAL | Session public key the challenge is bound to (see {{encoding}}). REQUIRED in a payable challenge that opens a session; absent otherwise. |
@@ -1106,6 +1106,14 @@ There is no default: a `quote` action that opens a session names its
 refund destination. A client that wants its refund held in the
 Verifier under the session key names the implicit account of that key
 as `account`.
+
+Other documents MAY define further refund destination types, each
+with its fields and the way the server executes the refund. Such a
+type is a compatible extension: it does not change
+`methodDetails.version`. A server lists in `methodDetails.refundTypes`
+only the types it executes and rejects a `quote` action whose
+`refund.type` it does not list ({{quote-verification}}). Clients MUST
+ignore values of `refundTypes` that they do not recognize.
 
 # Signature Format {#signing}
 
@@ -1752,7 +1760,7 @@ the final receipt has the following fields:
 
 | Field | Type | Presence | Description |
 |-------|------|----------|-------------|
-| `type` | string | REQUIRED | `"intents"` or `"origin"`. |
+| `type` | string | REQUIRED | Refund destination type ({{refund-destination}}): `"intents"`, `"origin"`, or a type defined by another document. |
 | `account` | string | CONDITIONAL | Receiving Intents account, for `intents` refunds. |
 | `asset`, `address` | string | CONDITIONAL | Destination asset and address, for `origin` refunds. |
 | `amount` | string | REQUIRED | Refund amount in base units of `currency`. |
@@ -2851,7 +2859,7 @@ carries none of them.
         "minVoucherDelta":   { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "refundTypes": {
           "type": "array",
-          "items": { "type": "string", "enum": ["intents", "origin"] },
+          "items": { "type": "string" },
           "contains": { "const": "intents" }
         },
         "minOriginRefund":   { "type": "string" },
@@ -2899,6 +2907,16 @@ carries none of them.
             "type":    { "const": "origin" },
             "asset":   { "type": "string" },
             "address": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "not": { "enum": ["intents", "origin"] }
+            }
           }
         }
       ]
@@ -3007,7 +3025,7 @@ and `reference`.
       "type": "object",
       "required": ["type", "amount", "status"],
       "properties": {
-        "type":     { "type": "string", "enum": ["intents", "origin"] },
+        "type":     { "type": "string" },
         "account":  { "type": "string" },
         "asset":    { "type": "string" },
         "address":  { "type": "string" },
