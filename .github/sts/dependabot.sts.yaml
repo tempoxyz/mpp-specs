@@ -1,18 +1,11 @@
-# Allow the Dependabot auto-merge workflow (pull_request_target, which runs
-# the workflow as it exists on main) to mint a short-lived token that
-# approves and squash-merges Dependabot's patch/minor update PRs through the
-# shared tempoxyz/mpp-tools dependabot reusable workflow. Replaces the
-# built-in GITHUB_TOKEN so the org can turn off "Allow GitHub Actions to
-# create and approve pull requests".
-#
-# The claim checks narrow the grant: the run must have been triggered by
-# dependabot[bot] (a human pushing to the PR branch becomes the actor and is
-# denied) and must mint through the shared reusable workflow.
-subject: repo:tempoxyz@211589300/mpp-specs@1128606548:ref:refs/heads/main
+# Public repositories use pull_request. Require the Dependabot actor and
+# the exact reusable workflow pinned in .github/workflows/dependabot.yml.
+# Update both pins together. No PR code runs in the token-minting job.
+subject: repo:tempoxyz@211589300/mpp-specs@1128606548:pull_request
 claim_pattern:
   actor: dependabot\[bot\]
   actor_id: "49699333"
-  job_workflow_ref: tempoxyz/mpp-tools/\.github/workflows/dependabot\.yml@.+
+  job_workflow_ref: tempoxyz/mpp-tools/\.github/workflows/dependabot\.yml@2c13ad03b9ecf1bd251f9479d749e1374941404f
 permissions:
   contents: write
   pull_requests: write

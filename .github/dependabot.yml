@@ -53,6 +53,10 @@ updates:
       time: "09:00"
       timezone: America/Los_Angeles
     groups:
+      # Keep this SHA-only pin out of the weekly batch. It needs a matching
+      # STS policy change and must be reviewed separately.
+      dependabot-gate:
+        patterns: ["tempoxyz/mpp-tools/.github/workflows/dependabot.yml"]
       weekly-dependencies:
         patterns: ["*"]
         update-types: [minor, patch]
