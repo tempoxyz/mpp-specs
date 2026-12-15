@@ -195,15 +195,21 @@ lowercase string "eusd". The `recipient` MUST be a challenge address
 that the server has not given out for any other challenge.
 {: #req-eusd-charge-003}
 
+An address that names a Fog report carries its location, so its
+base58 form runs long: the first live shop's is 244 characters.
+Clients and servers MUST accept a `recipient` of at least 512
+characters.
+{: #req-eusd-charge-025}
+
 The `description` is for the payer's record, such as one call, a
 hundred calls, or an hour of access. Clients MUST NOT change their
 behavior based on its content.
 {: #req-eusd-charge-004}
 
 The challenge's expiry is the `expires` auth-param on
-`WWW-Authenticate`, per {{I-D.payment-intent-charge}}. A server SHOULD
-set `expires` no more than 15 minutes ahead, and MUST NOT set it later
-than the time it stops watching the challenge address.
+`WWW-Authenticate`, per {{I-D.payment-intent-charge}}. A server MUST
+NOT set `expires` later than the time it stops watching the challenge
+address.
 {: #req-eusd-charge-005}
 
 The amount is what the server receives. The client pays the MobileCoin
@@ -258,6 +264,13 @@ link every payment from one payer (see {{payer-privacy}}).
 
 The client waits until the payment has landed, then retries the
 original request with the credential in {{credential-schema}}.
+
+A client MUST NOT pay a challenge address it has already paid. A
+challenge address belongs to one challenge, so a second payment to it
+is never a second purchase. A client that already paid it, and lost
+the server's answer or asks again for the same challenge, presents the
+output of that payment as its credential (see {{presented-again}}).
+{: #req-eusd-charge-026}
 
 # Credential Schema {#credential-schema}
 
@@ -325,8 +338,9 @@ steps in order:
    check that every echoed auth-param (`id`, `realm`, `method`,
    `intent`, `request`, and `expires`) matches it exactly. Refuse it
    as `unknown-challenge` otherwise.
-3. Refuse it as `already-used` if this output has already bought
-   something, for this challenge or any other.
+3. If this output was already honored for this same challenge, answer
+   as {{presented-again}} says and go no further. Refuse it as
+   `already-used` if it was honored for any other challenge.
 4. Look for an output with that public key among the blocks landed
    since the challenge was issued, in its own view of the ledger: its
    own node, a full-service node, or a Fog ledger server. If none is
@@ -360,6 +374,16 @@ ask for a second payment. The `expires` auth-param bounds when the
 client may start paying (see {{paying}}), not when the server may
 confirm the payment.
 {: #req-eusd-charge-013}
+
+## Presenting a Credential Again {#presented-again}
+
+A client presents the same credential again when it lost the server's
+answer, or when a client that restarted asks again for a challenge it
+already paid. It is the same purchase. The server MUST answer it as it
+answered the first time: the same resource or order, and the same
+`Payment-Receipt`, byte for byte. It MUST NOT serve a second purchase
+and MUST NOT ask for a second payment.
+{: #req-eusd-charge-027}
 
 # Settlement Procedure
 
@@ -410,7 +434,9 @@ status
 : The string "success".
 
 timestamp
-: When the server honored the payment, in {{RFC3339}} format.
+: When the server first honored the payment, in {{RFC3339}} format.
+  It is recorded with the output, so the receipt for the same output
+  and challenge is the same every time it is given.
 
 Example (decoded):
 
@@ -430,7 +456,10 @@ When refusing a credential, the server MUST return HTTP 402 (Payment
 Required). It SHOULD include a body of Problem Details {{RFC9457}}
 with `Content-Type: application/problem+json`. Except for
 `not-landed`, it MUST include a fresh `WWW-Authenticate: Payment`
-challenge, per {{I-D.httpauth-payment}}.
+challenge, per {{I-D.httpauth-payment}}, whenever the request can
+still be sold. When it cannot, because what was asked for is gone or
+the client already holds as many open challenges as the server allows,
+the server refuses without a new challenge.
 {: #req-eusd-charge-017}
 
 https://paymentauth.org/problems/eusd/malformed-credential
@@ -442,7 +471,7 @@ https://paymentauth.org/problems/eusd/unknown-challenge
   echoed challenge does not match it.
 
 https://paymentauth.org/problems/eusd/already-used
-: HTTP 402. This output has already bought something.
+: HTTP 402. This output has already bought a different challenge.
 
 https://paymentauth.org/problems/eusd/wrong-output
 : HTTP 402. The output does not pay the challenge's address, or its
@@ -494,10 +523,12 @@ outputs, not its confidentiality.
 
 ## Replay Protection
 
-A server MUST record every output it honors and refuse it as
-`already-used` from then on, across all of its challenges. Checking
-and recording MUST be atomic: two requests presenting the same output
-concurrently MUST end in exactly one success.
+A server MUST record every output it honors, with the challenge it
+honored it for, and refuse it as `already-used` for any other
+challenge from then on. Checking and recording MUST be atomic: two
+requests presenting the same output concurrently MUST end in exactly
+one purchase. Both may be answered, with the same resource and
+receipt, as {{presented-again}} says.
 {: #req-eusd-charge-020}
 
 Because each challenge has its own address, an output that pays one

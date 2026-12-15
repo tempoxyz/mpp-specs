@@ -150,7 +150,7 @@ EUSD_PROBLEMS = [
      "description": "The challenge ID is not one this server issued, or the echoed challenge does not match it.",
      "spec_label": "draft-eusd-charge"},
     {"slug": "eusd/already-used", "title": "Output Already Used", "http_status": 402,
-     "description": "This output has already bought something.",
+     "description": "This output has already bought a different challenge; the same output for the same challenge is answered again, never refused.",
      "spec_label": "draft-eusd-charge"},
     {"slug": "eusd/wrong-output", "title": "Wrong Output", "http_status": 402,
      "description": "The output does not pay the challenge's address, or its commitment is all zeros.",
