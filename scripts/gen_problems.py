@@ -142,6 +142,31 @@ LIGHTNING_PROBLEMS = [
 ]
 
 
+EUSD_PROBLEMS = [
+    {"slug": "eusd/malformed-credential", "title": "Malformed Credential", "http_status": 402,
+     "description": "The credential could not be decoded, or a required field is absent or of the wrong type.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/unknown-challenge", "title": "Unknown Challenge", "http_status": 402,
+     "description": "The challenge ID is not one this server issued, or the echoed challenge does not match it.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/already-used", "title": "Output Already Used", "http_status": 402,
+     "description": "This output has already bought something.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/wrong-output", "title": "Wrong Output", "http_status": 402,
+     "description": "The output does not pay the challenge's address, or its commitment is all zeros.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/underpaid", "title": "Underpaid", "http_status": 402,
+     "description": "The output pays less than the requested amount.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/wrong-token", "title": "Wrong Token", "http_status": 402,
+     "description": "The output is not eUSD.",
+     "spec_label": "draft-eusd-charge"},
+    {"slug": "eusd/not-landed", "title": "Payment Not Landed", "http_status": 402,
+     "description": "The server has not found the output on the ledger yet; retry with the same credential and do not pay again.",
+     "spec_label": "draft-eusd-charge"},
+]
+
+
 def problem_groups():
     """Sections of the index page, in display order."""
     return [
@@ -149,6 +174,7 @@ def problem_groups():
         {"title": "Charge", "problems": CHARGE_PROBLEMS},
         {"title": "Session", "problems": SESSION_PROBLEMS},
         {"title": "Lightning", "problems": LIGHTNING_PROBLEMS},
+        {"title": "eUSD", "problems": EUSD_PROBLEMS},
     ]
 
 
