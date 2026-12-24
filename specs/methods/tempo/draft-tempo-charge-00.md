@@ -200,7 +200,7 @@ compare amounts by numeric value, not by string form: `"0100"` equals
 |-------|------|----------|-------------|
 | `methodDetails.chainId` | number | OPTIONAL | Tempo chain ID (default: 42431) |
 | `methodDetails.feePayer` | boolean | OPTIONAL | If `true`, server pays transaction fees (default: `false`) |
-| `methodDetails.memo` | string \| null | OPTIONAL | A `bytes32` hex value for `transferWithMemo` (see below). When absent or `null`, see {{attribution-memo}}. |
+| `methodDetails.memo` | string | OPTIONAL | A `bytes32` hex value for `transferWithMemo` (see below). When absent, see {{attribution-memo}}. |
 | `methodDetails.splits` | array | OPTIONAL | Additional recipients that receive a portion of `amount`. See {{split-payments}}. |
 | `methodDetails.supportedModes` | array | OPTIONAL | Supported non-zero submission modes. Values are `"pull"` and/or `"push"`. |
 
@@ -208,12 +208,13 @@ When `methodDetails.memo` is present, the client MUST use
 `transferWithMemo` instead of `transfer`.
 {: #req-tempo-charge-003}
 
-A `methodDetails.memo` of `null` sets no server memo. Clients
-and servers MUST treat it as absent wherever this document
-depends on whether `methodDetails.memo` is present, including
-the expected memo ({{expected-memo}}) and the submission modes
-({{submission-modes}}). Servers SHOULD omit the field rather than
-send `null`.
+Servers MUST NOT send `null` for `methodDetails.memo` or
+`splits[i].memo`; a request without a memo omits the field. A
+client or server that receives `null` for either MUST treat the
+memo as absent wherever this document depends on whether it is
+present, including the expected memo ({{expected-memo}}), the
+submission modes ({{submission-modes}}) and the memo of each
+split transfer ({{split-payments}}).
 {: #req-tempo-charge-062}
 
 ## Attribution Memo {#attribution-memo}
