@@ -1,15 +1,18 @@
 name: Dependabot
 
 on:
-  # The reusable workflow runs only for Dependabot and never executes pull request code.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions: {}
 
 jobs:
   merge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.sender.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main'
     # The called workflow approves and merges with a short-lived GitHub App
     # token minted via the github-sts action against this repo's
     # .github/sts/dependabot.sts.yaml policy; the built-in GITHUB_TOKEN is
@@ -17,8 +20,9 @@ jobs:
     # id-token lets the called job request the OIDC token the STS exchange
     # verifies.
     permissions:
+      actions: read
       checks: read
       contents: read
       pull-requests: read
       id-token: write
-    uses: tempoxyz/mpp-tools/.github/workflows/dependabot.yml@caec3291797d19bf568a9b2577c7f6893197af83 # 2026-11-24T23-33-42Z-caec3291 # zizmor: ignore[ref-version-mismatch] mpp-tools publishes no tags for this comment to match.
+    uses: tempoxyz/mpp-tools/.github/workflows/dependabot.yml@2c13ad03b9ecf1bd251f9479d749e1374941404f # 2026-12-14T18-49-26Z-2c13ad03 # zizmor: ignore[ref-version-mismatch] mpp-tools publishes no tags for this pin.
