@@ -81,7 +81,7 @@ payment methods are defined in separate payment method specifications.
 
 # Introduction
 
-HTTP 402 "Payment Required" was reserved in HTTP/one-point-one {{RFC9110}} but never
+HTTP 402 "Payment Required" is reserved in {{RFC9110}} but was never
 standardized for common use. This specification defines the "Payment"
 authentication scheme that gives 402 its semantics, enabling resources to
 require a payment challenge to be fulfilled before access.
@@ -1165,11 +1165,12 @@ unpaid request that triggers a 402 challenge MUST NOT modify server
 state beyond recording the challenge itself.
 {: #req-core-075}
 
-For non-idempotent methods (POST, PUT, DELETE), servers SHOULD accept
-an `Idempotency-Key` header to enable safe client retries. When a client
-retries a request with the same `Idempotency-Key` and a valid Payment
-credential, the server SHOULD return the same response as the original
-successful request without re-executing the operation.
+For unsafe methods (such as POST, PUT, PATCH, and DELETE), servers
+SHOULD accept an `Idempotency-Key` header to enable safe client
+retries. When a client retries a request with the same
+`Idempotency-Key` and a valid Payment credential, the server SHOULD
+return the same response as the original successful request without
+re-executing the operation.
 {: #req-core-076}
 
 ## Concurrent Request Handling
