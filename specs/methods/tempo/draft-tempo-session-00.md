@@ -1694,14 +1694,17 @@ exposure of the primary key during streaming sessions.
 - Clients SHOULD NOT reuse signers across multiple high-value channels
 - If the authorized signer key is compromised, an attacker can drain
   the entire channel deposit
-- Revoking or rotating an authorized signer, including revoking an
-  access key, does not affect channels that are already open. The
-  channel's `authorizedSigner` is fixed when it is opened, and its
-  vouchers stay valid until the channel is finalized, up to the
-  channel deposit and only to the payee
+- Revoking or rotating an authorized signer, including removing it
+  from Tempo's AccountKeychain precompile, does not affect channels
+  that are already open. The channel's `authorizedSigner` is fixed
+  when it is opened, and its vouchers stay valid until the channel is
+  finalized, up to the channel deposit and only to the payee
 - Clients that revoke or rotate a signer because it was lost or
   compromised SHOULD call `requestClose` on every open channel that
   names it, and `withdraw` once the grace period has passed
+- Such clients SHOULD NOT top up or reuse a channel that names the
+  revoked signer. A `topUp()` cancels a pending close request and
+  raises the amount the old signer can authorize
 
 ## Signature Malleability {#signature-malleability}
 
