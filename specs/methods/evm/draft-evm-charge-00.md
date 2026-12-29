@@ -468,13 +468,31 @@ struct PaymentWitness {
 Where `challengeHash` is computed as:
 
 ~~~
-challengeHash = keccak256(abi.encodePacked(
+challengeHash = keccak256(UTF-8 bytes of JCS([
     challenge.id,
     challenge.realm
-))
+]))
 ~~~
 
-This binds the Permit2 signature to the specific
+The input is the JSON Canonicalization Scheme (JCS) {{RFC8785}}
+serialization of a two-element array of strings, encoded as UTF-8.
+The array keeps the boundary between `id` and `realm`, so different
+pairs always produce different inputs.
+
+For example, an `id` of `challenge` and a `realm` of `example.com`
+give:
+
+~~~
+JCS:           ["challenge","example.com"]
+challengeHash:
+  0xaf46a6d4bdf4f9796c81e5d99101e139
+    3b95168c0273f9387b3e45526b09614c
+~~~
+
+The hash is shown on two lines for readability; it is a single
+32-byte value.
+
+The hash binds the Permit2 signature to the specific
 challenge instance. The signature cannot be reused
 against a different challenge, even if the payment
 parameters are identical.
@@ -624,13 +642,10 @@ contract itself.
 
 The EIP-3009 `nonce` field is a random `bytes32` value chosen
 by the caller. This specification requires the nonce to be set
-to the `challengeHash`:
+to the `challengeHash` defined in {{witness-data}}:
 
 ~~~
-nonce = keccak256(abi.encodePacked(
-    challenge.id,
-    challenge.realm
-))
+nonce = challengeHash
 ~~~
 
 This provides cryptographic challenge binding equivalent to
