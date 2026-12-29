@@ -1694,6 +1694,14 @@ exposure of the primary key during streaming sessions.
 - Clients SHOULD NOT reuse signers across multiple high-value channels
 - If the authorized signer key is compromised, an attacker can drain
   the entire channel deposit
+- Revoking or rotating an authorized signer, including revoking an
+  access key, does not affect channels that are already open. The
+  channel's `authorizedSigner` is fixed when it is opened, and its
+  vouchers stay valid until the channel is finalized, up to the
+  channel deposit and only to the payee
+- Clients that revoke or rotate a signer because it was lost or
+  compromised SHOULD call `requestClose` on every open channel that
+  names it, and `withdraw` once the grace period has passed
 
 ## Signature Malleability {#signature-malleability}
 
@@ -1989,14 +1997,14 @@ pragma solidity ^0.8.20;
 
 interface ITempoStreamChannel {
     struct Channel {
+        bool finalized;
+        uint64 closeRequestedAt;
         address payer;
         address payee;
         address token;
         address authorizedSigner;
         uint128 deposit;
         uint128 settled;
-        uint64 closeRequestedAt;
-        bool finalized;
     }
 
     function CLOSE_GRACE_PERIOD() external view returns (uint64);
