@@ -2,16 +2,16 @@ GEM
   remote: https://rubygems.org/
   specs:
     base64 (0.3.0)
-    connection_pool (3.0.2)
+    connection_pool (3.0.3)
     differ (0.1.2)
     json_pure (2.8.1)
     kramdown (2.4.0)
       rexml
     kramdown-parser-gfm (1.1.0)
       kramdown (~> 2.0)
-    kramdown-rfc (1.7.39)
-      kramdown-rfc2629 (= 1.7.39)
-    kramdown-rfc2629 (1.7.39)
+    kramdown-rfc (1.7.43)
+      kramdown-rfc2629 (= 1.7.43)
+    kramdown-rfc2629 (1.7.43)
       base64 (~> 0.2)
       differ (~> 0.1)
       json_pure (~> 2.0)
@@ -38,17 +38,17 @@ PLATFORMS
   x86_64-linux
 
 DEPENDENCIES
-  kramdown-rfc (= 1.7.39)
+  kramdown-rfc (= 1.7.43)
 
 CHECKSUMS
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
-  connection_pool (3.0.2) sha256=33fff5ba71a12d2aa26cb72b1db8bba2a1a01823559fb01d29eb74c286e62e0a
+  connection_pool (3.0.3) sha256=e0f8ee3ee0039396753e06e8a2dde0ef028e40f7df29e97f57da7577c489cb5e
   differ (0.1.2) sha256=5ece6db723679a2a9861d252852ad614f1e921e32e0984b37aab70ecc3595e45
   json_pure (2.8.1) sha256=6a877929ba9d4fa0808ccc38656d1b15d138b2aa0aa32037ee05abea13427ace
   kramdown (2.4.0) sha256=b62e5bcbd6ea20c7a6730ebbb2a107237856e14f29cebf5b10c876cc1a2481c5
   kramdown-parser-gfm (1.1.0) sha256=fb39745516427d2988543bf01fc4cf0ab1149476382393e0e9c48592f6581729
-  kramdown-rfc (1.7.39) sha256=58295d9ce91bd230d186777dfaffa39c65c61bdce72c13b0184bbae25dcd7804
-  kramdown-rfc2629 (1.7.39) sha256=93176180c73ff9b4d3406a71b4cc05e8169f9902cb287b6a6b38aea6137935e7
+  kramdown-rfc (1.7.43) sha256=20d1224b1489a473518eebd620d0784dbbbc7330ffe636882bcac0e59a0f7c3a
+  kramdown-rfc2629 (1.7.43) sha256=d0987a41a8e11aac40509d6584985ed4c4869259c02d5a43e09505d1cbdca8e6
   net-http-persistent (4.0.8) sha256=ef3de8319d691537b329053fae3a33195f8b070bbbfae8bf1a58c796081960e6
   ostruct (0.6.3) sha256=95a2ed4a4bd1d190784e666b47b2d3f078e4a9efda2fccf18f84ddc6538ed912
   rexml (3.4.4) sha256=19e0a2c3425dfbf2d4fc1189747bdb2f849b6c5e74180401b15734bc97b5d142
