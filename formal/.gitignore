@@ -1,0 +1,3 @@
+# Trace files TLC writes next to a model when it finds a violation.
+MC_TTrace_*
+states/

@@ -1,4 +1,4 @@
-.PHONY: docker-build build build-docker build-local check shell clean lint test site codeowners
+.PHONY: docker-build build build-docker build-local check shell clean lint test formal site codeowners
 
 docker-build:
 	docker build -t ietf-spec-tools .
@@ -31,6 +31,10 @@ lint:
 
 test:
 	docker run --rm -v "$$(pwd)":/data -w /data/scripts ietf-spec-tools pytest -v
+
+# Model-check formal/ with everystate (formal/README.md).
+formal:
+	bash formal/check.sh
 
 site: build
 	@python3 scripts/gen_index.py
