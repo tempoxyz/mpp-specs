@@ -175,13 +175,15 @@ conditions.
 | Unknown or already-used challenge `id` | 402 | Fresh challenge + `invalid-challenge` problem |
 | Expired challenge `id` | 402 | Fresh challenge + `payment-expired` problem |
 | Payment proof invalid or verification failed | 402 | Fresh challenge + `verification-failed` problem |
+| Payment outcome not yet known | 402 | No challenge; `payment-outcome-unknown` problem |
 | Payment verified, access granted | 200 | Resource + optional `Payment-Receipt` |
 | Payment verified, but policy denies access | 403 | No challenge (payment was valid) |
 | Valid credential, but resource no longer exists | 404 or 410 | No challenge; credential not consumed |
 
 Servers MUST return 402 with a `WWW-Authenticate: Payment` header when
 payment is required or when a payment credential fails validation
-(see {{usage-of-402}} for details).
+(see {{usage-of-402}} for details). The exception is an unknown
+payment outcome ({{outcome-unknown}}).
 {: #req-core-003}
 
 When a Credential passes validation but the resource no longer exists,
@@ -243,11 +245,58 @@ Servers SHOULD NOT return 402 when:
 - The client lacks authentication credentials (use 401)
 - The client is authenticated but lacks authorization (use 403)
 - The resource does not exist (use 404)
-- No Payment challenge can be constructed for the request
+- No Payment challenge can be constructed for the request, except
+  as {{outcome-unknown}} requires
 
-Servers MUST NOT return 402 without including a `WWW-Authenticate` header
-containing at least one Payment challenge.
+Except as {{outcome-unknown}} requires, servers MUST NOT return 402
+without including a `WWW-Authenticate` header containing at least one
+Payment challenge.
 {: #req-core-008}
+
+### Unknown Payment Outcome {#outcome-unknown}
+
+A payment outcome is unknown when the server has submitted a payment,
+or may have submitted it, and cannot yet tell whether it is final.
+This is not a verification failure. Each payment method defines when
+a payment is final. While the outcome is unknown, the server MUST
+respond 402 with the `payment-outcome-unknown` problem type, MUST NOT
+include a Payment challenge, MUST NOT serve the resource, and MUST
+NOT send a `Payment-Receipt` header.
+{: #req-core-102}
+
+The response SHOULD include a `Retry-After` header {{RFC9110}}.
+{: #req-core-103}
+
+The server MUST NOT treat the Credential or its challenge as used
+while the outcome is unknown. It MUST accept the same Credential
+again, and doing so is not a replay. Such retries are subject to
+{{concurrent-requests}}: at most one settlement and one delivery.
+{: #req-core-104}
+
+A server that first received a Credential before the challenge's
+`expires` time MUST accept it again after that time while the outcome
+is unknown. A server MAY stop checking the outcome after a period it
+chooses. It MUST then continue to respond `payment-outcome-unknown`,
+without `Retry-After`, and MUST NOT offer a new challenge for that
+Credential.
+{: #req-core-105}
+
+Once the server learns the outcome, it MUST answer the Credential
+accordingly: a final payment is a verified payment, and a payment
+that failed is refused with a fresh challenge, as for any other
+verification failure.
+{: #req-core-106}
+
+A client that receives `payment-outcome-unknown` MUST NOT authorize
+another payment for that request, and MUST NOT send the request
+without that Credential in order to obtain a new challenge. It MAY
+send the request again with the same Credential, after the time
+`Retry-After` gives.
+{: #req-core-107}
+
+A client that stops retrying SHOULD tell its caller that the payment
+may still complete.
+{: #req-core-108}
 
 ### Interaction with Other Authentication Schemes {#other-authentication}
 
@@ -993,6 +1042,7 @@ below, and the canonical base URI for problem types is
 | `payment-insufficient` | 402 | Amount too low |
 | `payment-expired` | 402 | Challenge or authorization expired |
 | `verification-failed` | 402 | Proof invalid |
+| `payment-outcome-unknown` | 402 | Payment may still complete; do not pay again |
 | `method-unsupported` | 400 | Method not accepted |
 | `malformed-credential` | 402 | Invalid credential format |
 | `invalid-challenge` | 402 | Challenge ID unknown or already used |
@@ -1172,7 +1222,12 @@ credential, the server SHOULD return the same response as the original
 successful request without re-executing the operation.
 {: #req-core-076}
 
-## Concurrent Request Handling
+A `payment-outcome-unknown` response ({{outcome-unknown}}) is not the
+response of a successful request. Servers MUST NOT store it and replay
+it for a later request with the same `Idempotency-Key`.
+{: #req-core-109}
+
+## Concurrent Request Handling {#concurrent-requests}
 
 Servers MUST ensure that concurrent requests with the same Payment
 credential result in at most one successful payment settlement and one

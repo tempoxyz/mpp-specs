@@ -3,12 +3,12 @@
 # Rewrite it with: python3 scripts/check_requirement_ledger.py --update
 req-core-001 active 250671a2a4686a2f
 req-core-002 active fe5e6116ca7cea79
-req-core-003 active f04880b1fbe5a32a
+req-core-003 active 970d2fbca1da97ef
 req-core-004 active b98195016e69b409
 req-core-005 active a4d056f586a295d2
 req-core-006 active 4715c30a87b7d09a
-req-core-007 active fc5d8d99242ad59d
-req-core-008 active 46e0e52c1c1e410b
+req-core-007 active 6de8e2b4eab7fa01
+req-core-008 active f8bd465d90432595
 req-core-009 active 3c86823500bdba5b
 req-core-010 active 2ef6364691712479
 req-core-011 active a50a02ce5f3c20e3
@@ -102,6 +102,14 @@ req-core-098 active 29305376ac3af4af
 req-core-099 active c024dd323681a9a5
 req-core-100 active 0ce3addb21d3ea2d
 req-core-101 active 6796f8e927bcd31f
+req-core-102 active 989828e34bb502f3
+req-core-103 active 5297bcce2c5ff64c
+req-core-104 active 23be0e5cb258ed79
+req-core-105 active a420b771dc0a24a6
+req-core-106 active 54ac3e6b49cba9f7
+req-core-107 active 60e0f93f0b284e6b
+req-core-108 active 66b1ecc253494eeb
+req-core-109 active 955064e907a41698
 req-intent-charge-001 active a91966a4b8a04dc9
 req-intent-charge-002 active eb10d0c5ed76ae38
 req-intent-charge-003 active 130f1a80a80666db
