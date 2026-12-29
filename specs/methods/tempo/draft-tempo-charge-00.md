@@ -208,6 +208,15 @@ When `methodDetails.memo` is present, the client MUST use
 `transferWithMemo` instead of `transfer`.
 {: #req-tempo-charge-003}
 
+Servers MUST NOT send `null` for `methodDetails.memo` or
+`splits[i].memo`; a request without a memo omits the field. A
+client or server that receives `null` for either MUST treat the
+memo as absent wherever this document depends on whether it is
+present, including the expected memo ({{expected-memo}}), the
+submission modes ({{submission-modes}}) and the memo of each
+split transfer ({{split-payments}}).
+{: #req-tempo-charge-062}
+
 ## Attribution Memo {#attribution-memo}
 
 The attribution memo ties a transfer onchain to the challenge it
