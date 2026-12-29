@@ -1694,6 +1694,20 @@ exposure of the primary key during streaming sessions.
 - Clients SHOULD NOT reuse signers across multiple high-value channels
 - If the authorized signer key is compromised, an attacker can drain
   the entire channel deposit
+- Revoking or rotating an authorized signer, including removing it
+  from Tempo's AccountKeychain precompile, does not affect channels
+  that are already open. The channel's `authorizedSigner` is fixed
+  when it is opened, and its vouchers stay valid until the channel is
+  finalized, up to the channel deposit and only to the payee
+- Clients that revoke or rotate a signer because it was lost or
+  compromised SHOULD call `requestClose` on every open channel that
+  names it, and `withdraw` once the grace period has passed. On the
+  v1 escrow, `ChannelOpened` indexes `payer` but not
+  `authorizedSigner`, so a client finds these channels by filtering on
+  `payer` and reading `authorizedSigner` from the event data
+- Such clients SHOULD NOT top up or reuse a channel that names the
+  revoked signer. A `topUp()` cancels a pending close request and
+  raises the amount the old signer can authorize
 
 ## Signature Malleability {#signature-malleability}
 
@@ -1981,6 +1995,13 @@ The voucher fields contain the final cumulative amount for on-chain settlement.
 This appendix provides legacy v1 contract reference implementation details.
 These are informative and not normative.
 
+The interface below matches the v1 escrow deployed on Tempo mainnet
+(`0x33b901018174DDabE4841042ab76ba85D4e24f25`) and Moderato testnet
+(`0xe1c4d3dce17bc111181ddf716f75bae49e61a336`): its function
+selectors, event topics and `Channel` field order are the ones those
+contracts use. The parameter types differ in places from the
+signatures in {{channel-state}}, which other implementations may vary.
+
 ## Solidity Interface
 
 ~~~solidity
@@ -1989,19 +2010,18 @@ pragma solidity ^0.8.20;
 
 interface ITempoStreamChannel {
     struct Channel {
+        bool finalized;
+        uint64 closeRequestedAt;
         address payer;
         address payee;
         address token;
         address authorizedSigner;
         uint128 deposit;
         uint128 settled;
-        uint64 closeRequestedAt;
-        bool finalized;
     }
 
     function CLOSE_GRACE_PERIOD() external view returns (uint64);
     function VOUCHER_TYPEHASH() external view returns (bytes32);
-    function CLOSE_REQUEST_TYPEHASH() external view returns (bytes32);
 
     function open(
         address payee,
@@ -2019,7 +2039,7 @@ interface ITempoStreamChannel {
 
     function topUp(
         bytes32 channelId,
-        uint128 additionalDeposit
+        uint256 additionalDeposit
     ) external;
 
     function close(
@@ -2051,11 +2071,6 @@ interface ITempoStreamChannel {
         uint128 cumulativeAmount
     ) external view returns (bytes32);
 
-    function getCloseRequestDigest(
-        bytes32 channelId,
-        uint64 requestedAt
-    ) external view returns (bytes32);
-
     function domainSeparator() external view returns (bytes32);
 
     event ChannelOpened(
@@ -2064,6 +2079,7 @@ interface ITempoStreamChannel {
         address indexed payee,
         address token,
         address authorizedSigner,
+        bytes32 salt,
         uint256 deposit
     );
 
@@ -2105,6 +2121,12 @@ interface ITempoStreamChannel {
         uint256 refundedToPayer
     );
 
+    event ChannelExpired(
+        bytes32 indexed channelId,
+        address indexed payer,
+        address indexed payee
+    );
+
     error ChannelAlreadyExists();
     error ChannelNotFound();
     error ChannelFinalized();
@@ -2115,6 +2137,7 @@ interface ITempoStreamChannel {
     error NotPayee();
     error TransferFailed();
     error CloseNotReady();
+    error DepositOverflow();
 }
 ~~~
 
