@@ -1197,19 +1197,22 @@ Clients MUST verify before authorizing payment:
 4. Validity window is appropriate
 
 The recipient arrives in the same response that asks for payment, so
-a challenge cannot vouch for its own recipient. A client with no person
-in the loop can treat a recipient as expected when it equals the
-recipient recorded at an earlier payment to the same realm, payment
-method and network, any code at that address is unchanged since then,
-and no binding that the service publishes outside the challenge, such
-as a DNS record or an onchain identity record, names a different
+a challenge cannot vouch for its own recipient. When the payment method
+exposes a recipient, a client with no person in the loop can treat it
+as expected when three things hold. The recipient, and each split
+recipient, equals the one recorded at an earlier payment to the same
+realm, payment method and network. Any method-specific state that
+decides where funds sent to it go is unchanged from what the client
+recorded. No record that the service publishes outside the challenge,
+such as a DNS record or an onchain identity record, names a different
 recipient. A check that could not be completed is not a match.
 
-At the first payment to a realm there is no earlier recipient to
-compare with. A client can then pay within its amount limit and record
-the recipient, look for a published binding and pay only if there is
-one, or ask a person. When the check runs before the credential is
-created, a declined recipient produces no credential.
+At the first payment to a realm with a given payment method and
+network, there is no earlier recipient to compare with. A client can
+then pay within its amount limit and record the recipient, look for a
+published record and pay only if it names the same recipient, or ask a
+person. When the check runs before the credential is created, a
+declined recipient produces no credential.
 
 Clients MUST NOT rely on the `description` parameter for payment
 verification. Malicious servers could provide a misleading description
