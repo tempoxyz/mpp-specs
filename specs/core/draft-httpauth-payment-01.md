@@ -1196,6 +1196,21 @@ Clients MUST verify before authorizing payment:
 3. Currency/asset is as expected
 4. Validity window is appropriate
 
+The recipient arrives in the same response that asks for payment, so
+a challenge cannot vouch for its own recipient. A client with no person
+in the loop can treat a recipient as expected when it equals the
+recipient recorded at an earlier payment to the same realm, payment
+method and network, any code at that address is unchanged since then,
+and no binding that the service publishes outside the challenge, such
+as a DNS record or an onchain identity record, names a different
+recipient. A check that could not be completed is not a match.
+
+At the first payment to a realm there is no earlier recipient to
+compare with. A client can then pay within its amount limit and record
+the recipient, look for a published binding and pay only if there is
+one, or ask a person. When the check runs before the credential is
+created, a declined recipient produces no credential.
+
 Clients MUST NOT rely on the `description` parameter for payment
 verification. Malicious servers could provide a misleading description
 while the actual `request` payload requests a different amount.
