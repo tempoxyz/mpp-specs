@@ -76,6 +76,9 @@ informative:
   SIMD-0385:
     title: "SIMD-0385: Transaction V1 Format"
     target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md
+  SIMD-0742:
+    title: "SIMD-0742: Increase TxV1 Size Limit to 8192 Bytes"
+    target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md
   SIMD-0759:
     title: "SIMD-0759: Typed Transaction Signers"
     target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md
@@ -794,8 +797,11 @@ table, with the `malformed-credential` problem type, before
 inspecting any instruction.
 
 Size limits are per version. A version-0 transaction MUST
-NOT exceed 1232 serialized bytes; a version-1 or version-2
-transaction MUST NOT exceed 4096 serialized bytes.
+NOT exceed 1232 serialized bytes; a version-1 transaction
+MUST NOT exceed 4096 serialized bytes. A version-2
+transaction MUST NOT exceed the size limit that `network`
+applies to version 1 {{SIMD-0759}}: 4096 serialized bytes, or
+8192 where {{SIMD-0742}} is active.
 
 For version-1 and version-2 transactions:
 
@@ -827,12 +833,13 @@ includes the signer's bump and public key.
   whatever scheme the fee payer uses. The server replaces the
   whole slot, and the completed transaction MUST still satisfy
   the size limit.
-- Before broadcasting, servers MUST verify every other
-  signature under its scheme. For ML-DSA-44, this includes
-  checking that the address derived from the scheme, public
-  key, and bump is off-curve and equals the signer's address in
-  the message, and using that address as the signature context
-  {{SIMD-0759}}.
+- Before broadcasting, servers MUST verify every signature
+  under its scheme, except the empty fee payer slot that they
+  fill themselves when `feePayer` is `true`. For ML-DSA-44,
+  this includes checking that the address derived from the
+  scheme, public key, and bump is off-curve and equals the
+  signer's address in the message, and using that address as
+  the signature context {{SIMD-0759}}.
 - Servers MUST identify the transaction by its Transaction ID,
   and MUST compute that ID from the message in the credential.
   The first signature is not an identifier: ML-DSA-44 signing
@@ -842,9 +849,10 @@ includes the signer's bump and public key.
   MUST NOT use it with `type="signature"` or `type="bundle"`,
   and servers MUST reject such a credential.
 
-An ML-DSA-44 signature leaves at most 362 bytes for the
-message and any other signature. Servers that advertise version
-2 should keep `splits` short enough for the transfer to fit.
+Under the 4096-byte limit, an ML-DSA-44 signature leaves at
+most 362 bytes for the message and any other signature.
+Servers that advertise version 2 should keep `splits` short
+enough for the transfer to fit.
 
 ## Signature Payload — Push Mode {#signature-payload}
 
@@ -1549,9 +1557,10 @@ optionally adds a fee payer signature and broadcasts:
 5. Transaction reaches the required commitment level.
 6. Server fetches the confirmed transaction and verifies
    the transfer details match the challenge request.
-7. Server records the signature as consumed and returns
-   the resource with a Payment-Receipt header whose
-   `reference` field is the transaction signature.
+7. Server records the signature, or for version 2 the
+   Transaction ID, as consumed and returns the resource with
+   a Payment-Receipt header whose `reference` field is that
+   value.
 
 ## Push Mode Settlement (type="signature")
 
@@ -1712,7 +1721,7 @@ When `feePayer` is `false` or absent:
 
 Clients SHOULD set a compute unit limit and priority
 fee appropriate for current network conditions. In a
-version-1 transaction these live in the message
+version-1 or version-2 transaction these live in the message
 `TransactionConfig`, and `computeUnitLimit` MUST be set
 (see {{transaction-versions}}).
 
