@@ -76,6 +76,15 @@ informative:
   SIMD-0385:
     title: "SIMD-0385: Transaction V1 Format"
     target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md
+  SIMD-0742:
+    title: "SIMD-0742: Increase TxV1 Size Limit to 8192 Bytes"
+    target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md
+  SIMD-0759:
+    title: "SIMD-0759: Typed Transaction Signers"
+    target: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md
+  SRFC-19:
+    title: "sRFC 19: Solana transaction IDs"
+    target: https://github.com/solana-foundation/SRFCs/discussions/19
   BASE58:
     title: "Base58 Encoding Scheme"
     target: https://datatracker.ietf.org/doc/html/draft-msporny-base58-03
@@ -224,7 +233,15 @@ Transaction Signature
 : A base58-encoded {{BASE58}} unique identifier for a Solana
   transaction, produced by the first signer. Serves as both
   the transaction identifier and proof of payment in this
-  specification.
+  specification, except for version-2 transactions, which are
+  identified by their Transaction ID.
+
+Transaction ID
+: The identifier of a version-2 transaction: the 32-byte
+  BLAKE3 hash of the ASCII string `solana-tx-message-v1`
+  followed by the serialized message, written as 64 lowercase
+  hexadecimal characters {{SRFC-19}}. It does not depend on the
+  signatures.
 
 SPL Token
 : A fungible token on Solana conforming to the SPL Token
@@ -447,13 +464,15 @@ feePayerKey
 transactionVersions
 : OPTIONAL. An array of the Solana transaction message
   versions the server accepts for pull-mode credentials. Each entry is the
-  integer `0` or `1`, the Wallet Standard
-  `supportedTransactionVersions` vocabulary without
-  `"legacy"`. Defaults to `[0]` when omitted. Servers MUST
+  integer `0`, `1`, or `2`, written as in the Wallet Standard
+  `supportedTransactionVersions` field. `"legacy"` is not
+  allowed. Defaults to `[0]` when omitted. Servers MUST
   accept every version they list, MUST reject any other
-  version, and MUST NOT list `1` unless the `enable_tx_v1`
+  version, MUST NOT list `1` unless the `enable_tx_v1`
   feature gate (`txv1aq4pp281K9um3tnPgkfX8UqtFT6wcVW3hNezGLL`)
-  is active on `network`. See {{transaction-versions}}.
+  is active on `network`, and MUST NOT list `2` unless
+  version-2 transactions are active on `network`. See
+  {{transaction-versions}}.
 
 splits
 : OPTIONAL. An array of at most 8 additional payment
@@ -755,10 +774,12 @@ Example (decoded):
 
 ## Transaction Versions {#transaction-versions}
 
-Solana defines three transaction message formats: legacy,
-version 0 (adds address lookup tables), and version 1
+Solana defines four transaction message formats: legacy,
+version 0 (adds address lookup tables), version 1
 ({{SIMD-0385}}: 4096-byte transactions that carry the
-compute budget in the message header). The
+compute budget in the message header), and version 2
+({{SIMD-0759}}: version 1 with typed signatures, so that a
+signer can use ML-DSA-44 instead of Ed25519). The
 `transactionVersions` field in `methodDetails` advertises
 the versions the server accepts for pull-mode credentials. When the field
 is absent, the server accepts version `0` only. Legacy
@@ -777,23 +798,61 @@ inspecting any instruction.
 
 Size limits are per version. A version-0 transaction MUST
 NOT exceed 1232 serialized bytes; a version-1 transaction
-MUST NOT exceed 4096 serialized bytes.
+MUST NOT exceed 4096 serialized bytes. A version-2
+transaction MUST NOT exceed the size limit that `network`
+applies to version 1 {{SIMD-0759}}: 4096 serialized bytes, or
+8192 where {{SIMD-0742}} is active.
 
-For version-1 transactions:
+For version-1 and version-2 transactions:
 
 - the compute budget is carried in the message
   `TransactionConfig`, not in instructions. The
   transaction MUST set `computeUnitLimit` and
-  `loadedAccountsDataSizeLimit`; a version-1 transaction
-  that omits either is budgeted zero and cannot execute;
+  `loadedAccountsDataSizeLimit`; a transaction that omits
+  either is budgeted zero and cannot execute;
 - the transaction MUST NOT contain Compute Budget program
-  instructions. They have no effect under version 1, and
-  servers MUST reject them;
+  instructions. They have no effect under these versions,
+  and servers MUST reject them;
 - `priorityFee` is a total in lamports. A server that caps
   the compute-unit price MUST evaluate
   `priorityFee * 1000000 <= maxPriceMicroLamports *
   computeUnitLimit`;
-- every other rule in this document applies unchanged.
+- every other rule in this document applies unchanged, except
+  as stated below for version 2.
+
+### Version 2 {#transaction-version-2}
+
+A version-2 transaction ends with one typed signature per
+required signer. A typed signature starts with a scheme byte,
+and its length depends on the scheme: 65 bytes for Ed25519
+(`0x00`) and 3734 bytes for ML-DSA-44 (`0x01`), which
+includes the signer's bump and public key.
+
+- A client that leaves the fee payer signature to the server
+  MUST fill that slot with `0x00` followed by 64 zero bytes,
+  whatever scheme the fee payer uses. The server replaces the
+  whole slot, and the completed transaction MUST still satisfy
+  the size limit.
+- Before broadcasting, servers MUST verify every signature
+  under its scheme, except the empty fee payer slot that they
+  fill themselves when `feePayer` is `true`. For ML-DSA-44,
+  this includes checking that the address derived from the
+  scheme, public key, and bump is off-curve and equals the
+  signer's address in the message, and using that address as
+  the signature context {{SIMD-0759}}.
+- Servers MUST identify the transaction by its Transaction ID,
+  and MUST compute that ID from the message in the credential.
+  The first signature is not an identifier: ML-DSA-44 signing
+  can be randomized, so one message can have many valid
+  signatures.
+- Version 2 is defined for `type="transaction"` only. Clients
+  MUST NOT use it with `type="signature"` or `type="bundle"`,
+  and servers MUST reject such a credential.
+
+Under the 4096-byte limit, an ML-DSA-44 signature leaves at
+most 362 bytes for the message and any other signature.
+Servers that advertise version 2 should keep `splits` short
+enough for the transfer to fit.
 
 ## Signature Payload — Push Mode {#signature-payload}
 
@@ -1195,8 +1254,11 @@ For credentials with `type="transaction"`:
 2. Deserialize the transaction and verify that it
    structurally matches the challenge request:
    - the message version, serialized size, and (for
-     version 1) compute configuration satisfy
+     versions 1 and 2) compute configuration satisfy
      {{transaction-versions}};
+   - for version 2, the signatures satisfy
+     {{transaction-version-2}}, and the Transaction ID has not
+     been consumed (see {{replay-protection}});
    - the fee payer matches the challenge policy;
    - the transfer authority is signed by the client;
    - the transaction contains only expected transfer,
@@ -1238,8 +1300,9 @@ For credentials with `type="transaction"`:
    details still match the challenge request, as described in
    {{sol-verification}} or {{spl-verification}}.
 
-8. Record the transaction signature as consumed to
-   prevent replay (see {{replay-protection}}).
+8. Record the transaction signature, or for version 2 the
+   Transaction ID, as consumed to prevent replay (see
+   {{replay-protection}}).
 
 9. Return the resource with a Payment-Receipt header.
 
@@ -1435,6 +1498,12 @@ signature is derived after broadcast. For
 `type="signature"` credentials, the signature is
 provided directly by the client.
 
+For version-2 transactions, the rules in this section apply
+to the Transaction ID instead of the transaction signature.
+A server that tracked signatures could accept one version-2
+payment twice, because the client can sign the same message
+again and get a different valid signature.
+
 # Settlement Procedure
 
 Two settlement flows are supported, corresponding to
@@ -1488,9 +1557,10 @@ optionally adds a fee payer signature and broadcasts:
 5. Transaction reaches the required commitment level.
 6. Server fetches the confirmed transaction and verifies
    the transfer details match the challenge request.
-7. Server records the signature as consumed and returns
-   the resource with a Payment-Receipt header whose
-   `reference` field is the transaction signature.
+7. Server records the signature, or for version 2 the
+   Transaction ID, as consumed and returns the resource with
+   a Payment-Receipt header whose `reference` field is that
+   value.
 
 ## Push Mode Settlement (type="signature")
 
@@ -1651,7 +1721,7 @@ When `feePayer` is `false` or absent:
 
 Clients SHOULD set a compute unit limit and priority
 fee appropriate for current network conditions. In a
-version-1 transaction these live in the message
+version-1 or version-2 transaction these live in the message
 `TransactionConfig`, and `computeUnitLimit` MUST be set
 (see {{transaction-versions}}).
 
@@ -1698,7 +1768,7 @@ The receipt payload for Solana charge:
 |-------|------|-------------|
 | `method` | string | `"solana"` |
 | `challengeId` | string | The challenge `id` from `WWW-Authenticate` |
-| `reference` | string | The transaction signature (base58-encoded) |
+| `reference` | string | The transaction signature (base58-encoded), or for version 2 the Transaction ID |
 | `status` | string | `"success"` |
 | `timestamp` | string | {{RFC3339}} verification time |
 
@@ -1789,7 +1859,9 @@ prevent race conditions where concurrent requests
 present the same signature. Transaction signatures are
 globally unique on the Solana network (derived from the
 signer's key and the blockhash), making them natural
-replay prevention tokens.
+replay prevention tokens. This does not hold for version-2
+transactions, which are tracked by Transaction ID (see
+{{transaction-version-2}}).
 
 ## Client-Side Verification
 
@@ -2275,6 +2347,32 @@ Decoded receipt:
   "delivery": "pending",
   "timestamp": "2026-03-15T12:04:58Z"
 }
+~~~
+
+## Version 2 Transaction ID {#transaction-id-example}
+
+The message of a version-2 transaction that pays 1 USDC to
+`7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU`. Its only
+signer uses ML-DSA-44. The key and blockhash are test values.
+The message has 228 bytes, shown in hexadecimal with line
+breaks added:
+
+~~~
+820100020c000000090909090909090909090909090909090909090909090909
+090909090909090901058b49d01d8275d48b2efb8742c30c9f6d1ce93d768654
+0db138c135b0703a3a46a1138ce290d3bbc18768732a6ebf5c5835ba3b838f3f
+506e21308d2a6c4152d1a44ea6f2bacfbf0778851373b51a8e87b4261458d7fd
+93871c9cda790f0e1b26c6fa7af3bedbad3a3d65f36aabc97431b1bbe4c2d2f6
+e0e47ca60203452f5d6106ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b
+37913a8cf5857eff00a9400d03000000100004040a00010302000c40420f0000
+00000006
+~~~
+
+Transaction ID, the same for every valid signature of this
+message:
+
+~~~
+8eae4753439ef12f492d0cf1cbda77c1bb875c3a6d941d09addc81c76a3ed3ad
 ~~~
 
 # Acknowledgements
