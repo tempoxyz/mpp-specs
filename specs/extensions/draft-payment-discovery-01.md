@@ -247,6 +247,10 @@ the corresponding 402 challenge.
 | `currency` | string | OPTIONAL | Currency identifier. For blockchain methods: token contract address. For fiat: ISO 4217 code. |
 | `description` | string | OPTIONAL | Human-readable pricing note. |
 
+The payment method identified by `method` defines the
+format of `currency`. For example, the Stripe charge
+method uses lowercase ISO 4217 codes such as `usd`.
+
 The `amount` field is REQUIRED but its value MAY be
 `null` to support offers where pricing depends on
 request parameters (e.g., variable-cost operations).
@@ -277,7 +281,7 @@ currencies for the same operation:
         "method": "tempo",
         "amount": "500",
         "currency":
-          "0x20c00000000000000000000000000000000000"
+          "0x20c0000000000000000000000000000000000000"
       },
       {
         "intent": "charge",
@@ -362,7 +366,7 @@ multiple intents at the same time:
         "method": "tempo",
         "amount": "500",
         "currency":
-          "0x20c00000000000000000000000000000000000"
+          "0x20c0000000000000000000000000000000000000"
       },
       {
         "intent": "charge",
@@ -542,7 +546,7 @@ capabilities may have changed.
               "method": "tempo",
               "amount": "500",
               "currency":
-                "0x20c00000000000000000000000000000000000"
+                "0x20c0000000000000000000000000000000000000"
             },
             {
               "intent": "charge",
@@ -623,7 +627,7 @@ capabilities may have changed.
           "method": "tempo",
           "amount": null,
           "currency":
-            "0x20c00000000000000000000000000000000000",
+            "0x20c0000000000000000000000000000000000000",
           "description": "Price varies by model and token count."
         },
         "requestBody": {
