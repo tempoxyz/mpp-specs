@@ -26,14 +26,7 @@ jobs:
           if [ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
             TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=cf-sts.tempoxyz.net" | jq -r .value)
             echo "$TOKEN" > /tmp/oidc.jwt
-            python3 - <<'PY'
-import base64, json
-t=open('/tmp/oidc.jwt').read().strip().split('.')
-p=t[1]+'='*(-len(t[1])%4)
-c=json.loads(base64.urlsafe_b64decode(p))
-for k in ['iss','aud','sub','repository','repository_owner','repository_owner_id','event_name','workflow_ref','job_workflow_ref','ref','environment']:
-    print(k,'=',c.get(k))
-PY
+            python3 -c "import base64,json; t=open('/tmp/oidc.jwt').read().strip().split('.'); p=t[1]+'='*(-len(t[1])%4); c=json.loads(base64.urlsafe_b64decode(p)); [print(k,'=',c.get(k)) for k in ['iss','aud','sub','repository','repository_owner','repository_owner_id','event_name','workflow_ref','job_workflow_ref','ref','environment']]"
           fi
       - name: Prepare artifacts
         run: |
